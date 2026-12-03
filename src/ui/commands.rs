@@ -7,7 +7,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{Diff, Side};
+use crate::human::problem_lines;
+use crate::{Diff, KeyBasis, Side};
 
 use crate::ui::dto::{
     self, CellRowDto, ColumnCellDto, ColumnGroupSummaryDto, ColumnGroupsDto, ColumnHeaderDto,
@@ -190,6 +191,19 @@ pub fn session_summary(session: &Session) -> SessionSummaryDto {
                     .collect()
             }
         },
+        key_basis: match diff.key.basis {
+            KeyBasis::Declared => "declared",
+            KeyBasis::Guessed => "guessed",
+            KeyBasis::Fallback => "fallback",
+        }
+        .to_owned(),
+        key_positional: diff.key.columns.is_empty(),
+        key_overlap: diff
+            .key
+            .overlap
+            .map(|overlap| format!("{:.2}", overlap.ratio())),
+        problems: problem_lines(diff),
+        regenerated: diff.regeneration.is_some(),
         added_rows: diff.rows.added.len(),
         dropped_rows: diff.rows.dropped.len(),
         moved_rows: diff.order.rows.len(),

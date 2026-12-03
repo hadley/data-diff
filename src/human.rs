@@ -19,33 +19,7 @@ const COLUMN_LIST_MAX: usize = 8;
 /// informational context rather than a change operation, so `no_changes()`
 /// still follows it when nothing changed.
 pub fn write_human(mut writer: impl Write, diff: &Diff) -> io::Result<()> {
-    let mut operations = Vec::new();
-
-    // A rejected key is not an `Issue`, which is an instruction declined and
-    // names the hints it concerns. It comes first because it explains the key
-    // line below the separator, and being carried on the key rather than among
-    // the issues is what spares the two from needing a common ordering.
-    if let Some(rejection) = &diff.key.rejection {
-        operations.push(key_rejection(rejection));
-    }
-    // A retracted guess follows the rejection it may sit beside, keeping the
-    // problems in the order they arose: the declaration was refused first, the
-    // guess withdrawn after. A key superseded by a better-informed one prints
-    // nothing here — nothing went wrong, and the key line tells that story.
-    if let Some(retraction) = &diff.key.retraction {
-        operations.push(key_retraction(retraction));
-    }
-    // Stages the budgets cut short come between the key problems and the
-    // declined instructions, keeping the block's story order: what the key
-    // did, what the run could not finish, what instructions were dropped.
-    // Zero arguments, following `table_regenerate()`'s precedent — the
-    // measurement detail stays in the model, as a retraction's does.
-    for stage in &diff.incomplete {
-        operations.push(format!("{}()", stage.name()));
-    }
-    for issue in &diff.issues {
-        operations.push(issue_context(issue));
-    }
+    let mut operations = problem_lines(diff);
     if !operations.is_empty() {
         operations.push(SEPARATOR.to_owned());
     }
@@ -260,6 +234,41 @@ pub fn write_human(mut writer: impl Write, diff: &Diff) -> io::Result<()> {
         operations.push("no_changes()".to_owned());
     }
     writer.write_all(operations.join("\n").as_bytes())
+}
+
+/// The lines reporting what went wrong, in the order the format writes them.
+///
+/// Shared with the UI, so that the two cannot word or order a problem
+/// differently.
+pub(crate) fn problem_lines(diff: &Diff) -> Vec<String> {
+    let mut operations = Vec::new();
+
+    // A rejected key is not an `Issue`, which is an instruction declined and
+    // names the hints it concerns. It comes first because it explains the key
+    // line below the separator, and being carried on the key rather than among
+    // the issues is what spares the two from needing a common ordering.
+    if let Some(rejection) = &diff.key.rejection {
+        operations.push(key_rejection(rejection));
+    }
+    // A retracted guess follows the rejection it may sit beside, keeping the
+    // problems in the order they arose: the declaration was refused first, the
+    // guess withdrawn after. A key superseded by a better-informed one prints
+    // nothing here — nothing went wrong, and the key line tells that story.
+    if let Some(retraction) = &diff.key.retraction {
+        operations.push(key_retraction(retraction));
+    }
+    // Stages the budgets cut short come between the key problems and the
+    // declined instructions, keeping the block's story order: what the key
+    // did, what the run could not finish, what instructions were dropped.
+    // Zero arguments, following `table_regenerate()`'s precedent — the
+    // measurement detail stays in the model, as a retraction's does.
+    for stage in &diff.incomplete {
+        operations.push(format!("{}()", stage.name()));
+    }
+    for issue in &diff.issues {
+        operations.push(issue_context(issue));
+    }
+    operations
 }
 
 /// Write the brief summary of a one-sided comparison.
