@@ -141,6 +141,17 @@ col_order(price, 3 -> 1)
 row_order(3 -> 1)
 ```
 
+A reorder can come with other changes. Here the last row moves to the top, a row is appended, and two cells are edited. Rows are matched by key, so the moved row is reported once as a move, the appended row as an addition, and the edits against the rows they belong to, wherever those rows now sit:
+
+```console
+$ data-diff demo/order-edit-old.parquet demo/order-edit-new.parquet --key id
+table_key([id], basis: declared)
+row_add(rows: 1)
+row_order(5 -> 1)
+row_edit(rows: 1, changes: 1, columns: [price])
+row_edit(rows: 1, changes: 1, columns: [product])
+```
+
 ## Renames and swaps
 
 `data-diff` can detect renamed columns if all values are the same:
