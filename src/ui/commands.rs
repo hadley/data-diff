@@ -7,7 +7,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::human::problem_lines;
+use crate::human::{problem_lines, write_human};
 use crate::{Diff, KeyBasis, Side};
 
 use crate::ui::dto::{
@@ -209,7 +209,16 @@ pub fn session_summary(session: &Session) -> SessionSummaryDto {
         moved_rows: diff.order.rows.len(),
         fanout_groups: diff.rows.fanout.len(),
         schema: schema_panel(session, true),
+        text_output: text_output(diff),
     }
+}
+
+/// The diff's text output, rendered by the CLI's own formatter so the two
+/// cannot drift apart.
+fn text_output(diff: &Diff) -> String {
+    let mut output = Vec::new();
+    write_human(&mut output, diff).expect("writing to a Vec cannot fail");
+    String::from_utf8(output).expect("the text output is UTF-8")
 }
 
 /// Compare two key values as values, for the cell view's key sort:

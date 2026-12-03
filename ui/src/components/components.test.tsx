@@ -6,6 +6,7 @@ import type { Page, SessionSummary } from "../types";
 import { Caveats } from "./Caveats";
 import { Sidebar, viewApplies } from "./Sidebar";
 import { Swatch } from "./Swatch";
+import { TextOutput } from "./TextOutput";
 import { Toggle } from "./Toggle";
 import { changeDelta, ChangeTooltip, ValueText } from "./ValueText";
 import { ROW_HEIGHT, usePages, VirtualTable } from "./VirtualTable";
@@ -132,6 +133,7 @@ function summary(overrides: Partial<SessionSummary>): SessionSummary {
     problems: [],
     regenerated: false,
     schema: [],
+    text_output: "table_key([id], basis: declared)\nno_changes()",
     ...overrides,
   };
 }
@@ -436,5 +438,43 @@ describe("usePages", () => {
 
     rerender(<Harness fetcher={fetcher} dep="column" />);
     await vi.waitFor(() => expect(fetcher.mock.calls.length).toBeGreaterThan(calls));
+  });
+});
+
+describe("TextOutput", () => {
+  const text =
+    "hint_ignored(col_rename(value -> absent), missing: absent)\n----\ntable_key([id], basis: declared)\nno_changes()";
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    try {
+      localStorage.clear();
+    } catch {}
+  });
+
+  it("renders collapsed, counting the lines", () => {
+    render(<TextOutput text={text} />);
+    const details = document.querySelector("details.text-output") as HTMLDetailsElement;
+    expect(details.open).toBe(false);
+    expect(details.querySelector("summary")!.textContent).toBe("Text output (4 lines)");
+  });
+
+  it("shows every line verbatim when expanded", () => {
+    render(<TextOutput text={text} />);
+    const details = document.querySelector("details.text-output") as HTMLDetailsElement;
+    fireEvent.click(details.querySelector("summary")!);
+    expect(details.open).toBe(true);
+    const shown = details.querySelector("pre")!.textContent!;
+    expect(shown).toBe(text);
+    expect(shown.split("\n")).toHaveLength(4);
+  });
+
+  it("copies the text to the clipboard", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    render(<TextOutput text={text} />);
+    fireEvent.click(screen.getByText("Copy"));
+    expect(writeText).toHaveBeenCalledWith(text);
+    expect(await screen.findByText("Copied")).not.toBeNull();
   });
 });

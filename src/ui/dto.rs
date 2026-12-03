@@ -172,6 +172,10 @@ pub struct SessionSummaryDto {
     /// the row-level findings.
     pub regenerated: bool,
     pub schema: Vec<SchemaRowDto>,
+    /// The diff's text output, byte for byte what `write_human` writes for
+    /// the session's `Diff` — the CLI's output without the final newline
+    /// `main` adds after it.
+    pub text_output: String,
 }
 
 /// One page of a paginated list.

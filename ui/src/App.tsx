@@ -7,6 +7,7 @@ import { EditedView, FanoutView, RowsKindView } from "./components/RowView";
 import { SchemaPanel } from "./components/SchemaPanel";
 import { Sidebar, viewApplies } from "./components/Sidebar";
 import { Swatch } from "./components/Swatch";
+import { TextOutput } from "./components/TextOutput";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { Toast, Toasts } from "./components/Toasts";
 import { Toggle } from "./components/Toggle";
@@ -74,6 +75,7 @@ export function App() {
         </span>
         <ThemeToggle />
       </header>
+      <TextOutput text={summary.text_output} />
       <Caveats summary={summary} />
       {/* The toolbar sits above the whole body, its controls left-aligned
           with the main panel's edge. It stays visible even when the active
