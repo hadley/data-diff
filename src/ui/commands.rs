@@ -7,7 +7,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{Diff, Side};
+use crate::human::{problem_lines, write_human};
+use crate::{Diff, KeyBasis, Side};
 
 use crate::ui::dto::{
     self, CellRowDto, ColumnCellDto, ColumnGroupSummaryDto, ColumnGroupsDto, ColumnHeaderDto,
@@ -190,12 +191,34 @@ pub fn session_summary(session: &Session) -> SessionSummaryDto {
                     .collect()
             }
         },
+        key_basis: match diff.key.basis {
+            KeyBasis::Declared => "declared",
+            KeyBasis::Guessed => "guessed",
+            KeyBasis::Fallback => "fallback",
+        }
+        .to_owned(),
+        key_positional: diff.key.columns.is_empty(),
+        key_overlap: diff
+            .key
+            .overlap
+            .map(|overlap| format!("{:.2}", overlap.ratio())),
+        problems: problem_lines(diff),
+        regenerated: diff.regeneration.is_some(),
         added_rows: diff.rows.added.len(),
         dropped_rows: diff.rows.dropped.len(),
         moved_rows: diff.order.rows.len(),
         fanout_groups: diff.rows.fanout.len(),
         schema: schema_panel(session, true),
+        text_output: text_output(diff),
     }
+}
+
+/// The diff's text output, rendered by the CLI's own formatter so the two
+/// cannot drift apart.
+fn text_output(diff: &Diff) -> String {
+    let mut output = Vec::new();
+    write_human(&mut output, diff).expect("writing to a Vec cannot fail");
+    String::from_utf8(output).expect("the text output is UTF-8")
 }
 
 /// Compare two key values as values, for the cell view's key sort:

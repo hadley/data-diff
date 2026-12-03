@@ -31,7 +31,18 @@ export interface SessionSummary {
   moved_rows: number;
   fanout_groups: number;
   key_columns: string[];
+  key_basis: "declared" | "guessed" | "fallback";
+  /** True when rows are matched by position rather than by columns. */
+  key_positional: boolean;
+  /** A guessed key's shared-value ratio; null otherwise. */
+  key_overlap: string | null;
+  /** The text output's problem lines, in its order. */
+  problems: string[];
+  /** True when the text output would write `table_regenerate()`. */
+  regenerated: boolean;
   schema: SchemaRow[];
+  /** The CLI's text output for this diff, byte for byte. */
+  text_output: string;
 }
 
 export interface Page<T> {

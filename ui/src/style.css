@@ -103,6 +103,91 @@ main.app {
 
 h1, h2, h3 { margin: 0; }
 
+/* ---- caveats ------------------------------------------------------------ */
+
+.caveats {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--rule);
+  color: var(--ink-soft);
+  font-size: 13px;
+  /* Many declined hints must not push the findings off the screen. */
+  max-height: 25vh;
+  overflow-y: auto;
+}
+
+.caveats p {
+  margin: 0;
+}
+
+.caveats .warn {
+  color: var(--ink);
+  border-left: 3px solid var(--edit-hue);
+  padding-left: 8px;
+}
+
+.caveats .problems {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink);
+}
+
+/* ---- text output ------------------------------------------------------- */
+
+.text-output {
+  flex: none;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.text-output summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.text-output summary:hover { color: var(--accent1); }
+.text-output summary:focus-visible {
+  outline: none;
+  border-radius: 4px;
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.text-output-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* Verbatim: lines scroll sideways rather than wrap, and a long output
+   scrolls within the panel rather than pushing the findings off screen. */
+.text-output pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 10px;
+  max-height: 30vh;
+  overflow: auto;
+  white-space: pre;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+
+.text-output .copy { flex: none; }
+
 /* ---- page head ---------------------------------------------------------- */
 
 .app-header {
@@ -285,6 +370,34 @@ h1, h2, h3 { margin: 0; }
   font-size: 11px;
   color: var(--ink-soft);
 }
+/* A view that doesn't apply to this diff: still listed in its fixed place,
+   greyed and inert, its count reading 0. It stays focusable so its reason —
+   a tooltip below it, in the cell tooltip's inverted bubble — shows on
+   keyboard focus as well as hover. */
+.sidebar .entry.unavailable {
+  color: var(--ink-faint);
+  cursor: not-allowed;
+}
+.sidebar .entry.unavailable:hover { background: none; }
+.sidebar .entry-host { position: relative; }
+.sidebar .entry-reason {
+  display: none;
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 9px;
+  z-index: 7;
+  padding: 3px 8px;
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: 4px;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+}
+.sidebar .entry-host:hover .entry-reason,
+.sidebar .entry-host:focus-within .entry-reason { display: block; }
 .sidebar .entry-label {
   overflow: hidden;
   text-overflow: ellipsis;
