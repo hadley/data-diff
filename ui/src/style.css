@@ -322,6 +322,34 @@ h1, h2, h3 { margin: 0; }
   font-size: 11px;
   color: var(--ink-soft);
 }
+/* A view that doesn't apply to this diff: still listed in its fixed place,
+   greyed and inert, its count reading 0. It stays focusable so its reason —
+   a tooltip below it, in the cell tooltip's inverted bubble — shows on
+   keyboard focus as well as hover. */
+.sidebar .entry.unavailable {
+  color: var(--ink-faint);
+  cursor: not-allowed;
+}
+.sidebar .entry.unavailable:hover { background: none; }
+.sidebar .entry-host { position: relative; }
+.sidebar .entry-reason {
+  display: none;
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 9px;
+  z-index: 7;
+  padding: 3px 8px;
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: 4px;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+}
+.sidebar .entry-host:hover .entry-reason,
+.sidebar .entry-host:focus-within .entry-reason { display: block; }
 .sidebar .entry-label {
   overflow: hidden;
   text-overflow: ellipsis;

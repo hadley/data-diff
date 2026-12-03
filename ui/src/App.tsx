@@ -5,7 +5,7 @@ import { CellView } from "./components/CellView";
 import { ColumnView, type ColumnOptions } from "./components/ColumnView";
 import { EditedView, FanoutView, RowsKindView } from "./components/RowView";
 import { SchemaPanel } from "./components/SchemaPanel";
-import { Sidebar } from "./components/Sidebar";
+import { Sidebar, viewApplies } from "./components/Sidebar";
 import { Swatch } from "./components/Swatch";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { Toast, Toasts } from "./components/Toasts";
@@ -15,7 +15,7 @@ import type { Selection, SessionSummary, Side } from "./types";
 export function App() {
   const [summary, setSummary] = useState<SessionSummary | null>(null);
   // The schema view is always the opening view.
-  const [selection, setSelection] = useState<Selection>({ view: "schema" });
+  const [chosen, setSelection] = useState<Selection>({ view: "schema" });
   const [toasts, setToasts] = useState<Toast[]>([]);
   const nextToast = useRef(1);
 
@@ -52,6 +52,10 @@ export function App() {
   if (!summary) {
     return <OpenForm onOpen={setSummary} />;
   }
+
+  // A view that doesn't apply to this diff can't be selected; if the chosen
+  // one stops applying (a new session, say), fall back to the schema.
+  const selection: Selection = viewApplies(summary, chosen.view) ? chosen : { view: "schema" };
 
   return (
     <main class="app">

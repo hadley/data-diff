@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 afterEach(cleanup);
 import type { Page, SessionSummary } from "../types";
 import { Caveats } from "./Caveats";
-import { Sidebar } from "./Sidebar";
+import { Sidebar, viewApplies } from "./Sidebar";
 import { Swatch } from "./Swatch";
 import { Toggle } from "./Toggle";
 import { changeDelta, ChangeTooltip, ValueText } from "./ValueText";
@@ -172,7 +172,7 @@ describe("Caveats", () => {
 });
 
 describe("Sidebar", () => {
-  it("lists categories with counts and hides empty ones", () => {
+  it("lists every view in a fixed order, greying out the ones that don't apply", () => {
     render(
       <Sidebar
         summary={summary({ cells: 87, cover_columns: 3, added_rows: 12 })}
@@ -180,18 +180,32 @@ describe("Sidebar", () => {
         onSelect={() => {}}
       />,
     );
-    expect(screen.getByText("Schema")).toBeTruthy();
-    expect(screen.getByText("Columns").nextSibling?.textContent).toBe("3");
-    expect(screen.getByText("Cells").nextSibling?.textContent).toBe("87");
+    const labels = [...document.querySelectorAll(".sidebar > * .entry-label, .sidebar > .entry > .entry-label")]
+      .map((label) => label.textContent);
+    expect(labels).toEqual([
+      "Schema",
+      "Columns edited",
+      "Rows edited",
+      "Rows added",
+      "Rows dropped",
+      "Rows moved",
+      "Fanout",
+      "Cells edited",
+    ]);
+    expect(screen.getByText("Columns edited").nextSibling?.textContent).toBe("3");
+    expect(screen.getByText("Cells edited").nextSibling?.textContent).toBe("87");
     expect(screen.getByText("Rows added").nextSibling?.textContent).toBe("12");
-    // Empty categories are hidden.
-    expect(screen.queryByText("Rows dropped")).toBeNull();
-    expect(screen.queryByText("Rows moved")).toBeNull();
-    expect(screen.queryByText("Fanout")).toBeNull();
-    expect(screen.queryByText("Rows edited")).toBeNull();
+    // Empty categories are shown, greyed, with a count of zero.
+    const moved = screen.getByText("Rows moved").closest("button")!;
+    expect(moved.classList.contains("unavailable")).toBe(true);
+    expect(moved.getAttribute("aria-disabled")).toBe("true");
+    expect(moved.textContent).toContain("0");
+    for (const label of ["Rows edited", "Rows dropped", "Fanout"]) {
+      expect(screen.getByText(label).closest("button")!.getAttribute("aria-disabled")).toBe("true");
+    }
   });
 
-  it("reports selections", () => {
+  it("gives a greyed entry a reason, announced and not selectable", () => {
     const selections: unknown[] = [];
     render(
       <Sidebar
@@ -200,8 +214,50 @@ describe("Sidebar", () => {
         onSelect={(s) => selections.push(s)}
       />,
     );
-    fireEvent.click(screen.getByText("Cells"));
-    expect(selections).toEqual([{ view: "cells" }]);
+    const moved = screen.getByText("Rows moved").closest("button")!;
+    const reason = document.getElementById(moved.getAttribute("aria-describedby")!)!;
+    expect(reason.textContent).toBe("No rows moved");
+    expect(reason.getAttribute("role")).toBe("tooltip");
+    // It stays focusable so keyboard users can reach its reason.
+    expect(moved.hasAttribute("disabled")).toBe(false);
+    fireEvent.click(moved);
+    expect(selections).toEqual([]);
+  });
+
+  it("keeps the schema selectable even when nothing changed", () => {
+    const selections: unknown[] = [];
+    render(
+      <Sidebar summary={summary({})} selection={{ view: "cells" }} onSelect={(s) => selections.push(s)} />,
+    );
+    const schema = screen.getByText("Schema").closest("button")!;
+    expect(schema.hasAttribute("aria-disabled")).toBe(false);
+    expect(schema.textContent).toBe("Schema0");
+    fireEvent.click(schema);
+    expect(selections).toEqual([{ view: "schema" }]);
+    // Everything else is greyed.
+    expect(document.querySelectorAll(".entry.unavailable").length).toBe(7);
+  });
+
+  it("reports selections", () => {
+    const selections: unknown[] = [];
+    render(
+      <Sidebar
+        summary={summary({ cells: 87, cover_rows: 2 })}
+        selection={{ view: "schema" }}
+        onSelect={(s) => selections.push(s)}
+      />,
+    );
+    fireEvent.click(screen.getByText("Cells edited"));
+    fireEvent.click(screen.getByText("Rows edited"));
+    expect(selections).toEqual([{ view: "cells" }, { view: "edited", group: null }]);
+  });
+
+  it("decides which views apply from their counts", () => {
+    const s = summary({ moved_rows: 4 });
+    expect(viewApplies(s, "schema")).toBe(true);
+    expect(viewApplies(s, "moved")).toBe(true);
+    expect(viewApplies(s, "added")).toBe(false);
+    expect(viewApplies(summary({}), "schema")).toBe(true);
   });
 
   it("expands rows edited into one sub-entry per group", async () => {
@@ -261,7 +317,7 @@ describe("Sidebar", () => {
     fireEvent.click(entry);
     expect(selections).toEqual([{ view: "columns", group: 0 }]);
     // The parent entry still selects every edited column.
-    fireEvent.click(screen.getByText("Columns"));
+    fireEvent.click(screen.getByText("Columns edited"));
     expect(selections[1]).toEqual({ view: "columns", group: null });
     vi.unstubAllGlobals();
   });
