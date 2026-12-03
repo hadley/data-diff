@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 afterEach(cleanup);
 import type { Page, SessionSummary } from "../types";
+import { Caveats } from "./Caveats";
 import { Sidebar } from "./Sidebar";
 import { Swatch } from "./Swatch";
 import { Toggle } from "./Toggle";
@@ -125,10 +126,50 @@ function summary(overrides: Partial<SessionSummary>): SessionSummary {
     moved_rows: 0,
     fanout_groups: 0,
     key_columns: ["id"],
+    key_basis: "declared",
+    key_positional: false,
+    key_overlap: null,
+    problems: [],
+    regenerated: false,
     schema: [],
     ...overrides,
   };
 }
+
+describe("Caveats", () => {
+  it("stays quiet for a declared key with nothing wrong", () => {
+    const { container } = render(<Caveats summary={summary({})} />);
+    expect(container.textContent).toBe("Key: id (declared)");
+    expect(container.querySelector(".warn")).toBeNull();
+  });
+
+  it("flags a guessed key with its overlap", () => {
+    const { container } = render(
+      <Caveats summary={summary({ key_basis: "guessed", key_overlap: "1.00" })} />,
+    );
+    expect(container.querySelector(".warn")?.textContent).toBe("Key: id (guessed, overlap 1.00)");
+  });
+
+  it("names row position, lists problems, and warns of a regeneration", () => {
+    const { container } = render(
+      <Caveats
+        summary={summary({
+          key_basis: "fallback",
+          key_positional: true,
+          key_columns: ["row"],
+          problems: ["key_invalid(nope, reason: missing)", "incomplete_summary()"],
+          regenerated: true,
+        })}
+      />,
+    );
+    expect(container.textContent).toContain("Key: row position (fallback)");
+    expect(container.textContent).toContain("may not describe real edits");
+    expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "key_invalid(nope, reason: missing)",
+      "incomplete_summary()",
+    ]);
+  });
+});
 
 describe("Sidebar", () => {
   it("lists categories with counts and hides empty ones", () => {

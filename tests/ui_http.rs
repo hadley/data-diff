@@ -129,6 +129,11 @@ fn every_route_serves_an_open_session() {
     assert_eq!(summary["cover_columns"], 1);
     assert_eq!(summary["added_rows"], 1);
     assert_eq!(summary["dropped_rows"], 1);
+    assert_eq!(summary["key_basis"], "declared");
+    assert_eq!(summary["key_positional"], false);
+    assert_eq!(summary["key_overlap"], serde_json::Value::Null);
+    assert_eq!(summary["problems"], serde_json::json!([]));
+    assert_eq!(summary["regenerated"], false);
     assert!(summary["schema"].as_array().unwrap().len() >= 3);
 
     // The schema panel, both toggle states.
@@ -286,4 +291,16 @@ fn malformed_requests_get_errors_not_crashes() {
     // The server is still up after all of it.
     let (status, _) = get(address, "/api/session");
     assert_eq!(status, 200);
+}
+
+/// Two servers over the same input send the same bytes, caveats included.
+#[test]
+fn the_session_summary_is_byte_identical_across_runs() {
+    let first = start(Some(session()), PathBuf::from("/nonexistent"));
+    let second = start(Some(session()), PathBuf::from("/nonexistent"));
+
+    assert_eq!(
+        request(first, "GET", "/api/session", None),
+        request(second, "GET", "/api/session", None)
+    );
 }
