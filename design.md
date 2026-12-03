@@ -455,6 +455,14 @@ For rows, `[a, b, c]` → `[x, c, a, b]` treats `x` as an addition, retains `[a,
 
 For columns, `[a, b]` → `[x, a, b]` is only an addition. `[a, b, c]` → `[c, a, b]` reports only `c` as moved. For `[a, b, c]` → `[c, a]`, drop `b`, compare `[a, c]` with `[c, a]`, retain `a` by the tie-break, and report `c`.
 
+### The Procrustes alignment
+
+`Diff::aligned()` lays both files out in the old file's order, so that each cell's two values sit at its original coordinates and only value differences remain. It is a rendering, not a stage: it infers nothing, and every placement follows from a pairing the diff already holds. The row and column sequences are built from the complete bijections — `rows.matched` and `columns.identities` — rather than from the moved sets, because a moved set is one minimum explanation chosen by a tie-break, and a layout built from it would inherit that arbitrariness. The moved sets only mark which members the diff reports as moved.
+
+Every old position takes its own slot in old order: a matched row or identified column, a drop, or a fanout's old row with its new rows. A new position with no old counterpart has no slot to take, so it is anchored: it goes immediately before the slot of the nearest following new position that does belong to an old slot, and an addition that no such position follows goes last. Additions sharing an anchor keep their new order. Anchoring forward rather than backward keeps appended rows at the end, appending being far commoner than prepending. For rows, `[a, b, c, d]` → `[c, a, b, x]` aligns as `a, b, c, d, x`, with `c` marked as moved, `d` dropped, and `x` added. Fanout members are never marked as moved, because fanout ordering stays inside the fanout event.
+
+Under positional matching the row alignment is the identity, since position is what matched the rows. Under a regenerated diff the alignment is still computed, like every other piece of evidence, but the UI withholds its rows and shows only the column alignment.
+
 ## Value changes
 
 ### Cell comparison

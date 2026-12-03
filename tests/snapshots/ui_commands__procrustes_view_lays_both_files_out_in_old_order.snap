@@ -1,0 +1,306 @@
+---
+source: tests/ui_commands.rs
+expression: view
+---
+{
+  "columns": [
+    {
+      "name": "full_name",
+      "old_name": "name",
+      "status": "identity",
+      "old_pos": 2,
+      "new_pos": 3,
+      "moved": false,
+      "basis": "exact"
+    },
+    {
+      "name": "score",
+      "old_name": null,
+      "status": "identity",
+      "old_pos": 3,
+      "new_pos": 4,
+      "moved": false,
+      "basis": null
+    },
+    {
+      "name": "city",
+      "old_name": null,
+      "status": "identity",
+      "old_pos": 4,
+      "new_pos": 2,
+      "moved": true,
+      "basis": null
+    },
+    {
+      "name": "email",
+      "old_name": null,
+      "status": "added",
+      "old_pos": null,
+      "new_pos": 5,
+      "moved": false,
+      "basis": null
+    }
+  ],
+  "rows": {
+    "items": [
+      {
+        "status": "matched",
+        "old_pos": 1,
+        "new_pos": 2,
+        "moved": false,
+        "key": [
+          {
+            "kind": "string",
+            "text": "a"
+          }
+        ],
+        "cells": [
+          {
+            "old": {
+              "kind": "string",
+              "text": "ann"
+            },
+            "new": {
+              "kind": "string",
+              "text": "ann"
+            },
+            "changed": false
+          },
+          {
+            "old": {
+              "kind": "int64",
+              "text": "1"
+            },
+            "new": {
+              "kind": "int64",
+              "text": "1"
+            },
+            "changed": false
+          },
+          {
+            "old": {
+              "kind": "string",
+              "text": "oslo"
+            },
+            "new": {
+              "kind": "string",
+              "text": "oslo"
+            },
+            "changed": false
+          },
+          {
+            "old": null,
+            "new": {
+              "kind": "string",
+              "text": "a@"
+            },
+            "changed": false
+          }
+        ]
+      },
+      {
+        "status": "matched",
+        "old_pos": 2,
+        "new_pos": 3,
+        "moved": false,
+        "key": [
+          {
+            "kind": "string",
+            "text": "b"
+          }
+        ],
+        "cells": [
+          {
+            "old": {
+              "kind": "string",
+              "text": "bob"
+            },
+            "new": {
+              "kind": "string",
+              "text": "bob"
+            },
+            "changed": false
+          },
+          {
+            "old": {
+              "kind": "int64",
+              "text": "2"
+            },
+            "new": {
+              "kind": "int64",
+              "text": "20"
+            },
+            "changed": true
+          },
+          {
+            "old": {
+              "kind": "string",
+              "text": "rome"
+            },
+            "new": {
+              "kind": "string",
+              "text": "rome"
+            },
+            "changed": false
+          },
+          {
+            "old": null,
+            "new": {
+              "kind": "string",
+              "text": "b@"
+            },
+            "changed": false
+          }
+        ]
+      },
+      {
+        "status": "matched",
+        "old_pos": 3,
+        "new_pos": 1,
+        "moved": true,
+        "key": [
+          {
+            "kind": "string",
+            "text": "c"
+          }
+        ],
+        "cells": [
+          {
+            "old": {
+              "kind": "string",
+              "text": "cy"
+            },
+            "new": {
+              "kind": "string",
+              "text": "cy"
+            },
+            "changed": false
+          },
+          {
+            "old": {
+              "kind": "int64",
+              "text": "3"
+            },
+            "new": {
+              "kind": "int64",
+              "text": "3"
+            },
+            "changed": false
+          },
+          {
+            "old": {
+              "kind": "string",
+              "text": "kyiv"
+            },
+            "new": {
+              "kind": "string",
+              "text": "kyiv"
+            },
+            "changed": false
+          },
+          {
+            "old": null,
+            "new": {
+              "kind": "string",
+              "text": "c@"
+            },
+            "changed": false
+          }
+        ]
+      },
+      {
+        "status": "dropped",
+        "old_pos": 4,
+        "new_pos": null,
+        "moved": false,
+        "key": [
+          {
+            "kind": "string",
+            "text": "d"
+          }
+        ],
+        "cells": [
+          {
+            "old": {
+              "kind": "string",
+              "text": "di"
+            },
+            "new": null,
+            "changed": false
+          },
+          {
+            "old": {
+              "kind": "int64",
+              "text": "4"
+            },
+            "new": null,
+            "changed": false
+          },
+          {
+            "old": {
+              "kind": "string",
+              "text": "lima"
+            },
+            "new": null,
+            "changed": false
+          },
+          {
+            "old": null,
+            "new": null,
+            "changed": false
+          }
+        ]
+      },
+      {
+        "status": "added",
+        "old_pos": null,
+        "new_pos": 4,
+        "moved": false,
+        "key": [
+          {
+            "kind": "string",
+            "text": "x"
+          }
+        ],
+        "cells": [
+          {
+            "old": null,
+            "new": {
+              "kind": "string",
+              "text": "xu"
+            },
+            "changed": false
+          },
+          {
+            "old": null,
+            "new": {
+              "kind": "int64",
+              "text": "9"
+            },
+            "changed": false
+          },
+          {
+            "old": null,
+            "new": {
+              "kind": "string",
+              "text": "pune"
+            },
+            "changed": false
+          },
+          {
+            "old": null,
+            "new": {
+              "kind": "string",
+              "text": "x@"
+            },
+            "changed": false
+          }
+        ]
+      }
+    ],
+    "total": 5,
+    "page": 0,
+    "page_size": 50
+  },
+  "rows_withheld": false
+}

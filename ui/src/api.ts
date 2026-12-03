@@ -4,6 +4,7 @@ import type {
   ColumnGroupSummary,
   EditedGroupSummary,
   Page,
+  ProcrustesViewData,
   RowViewData,
   SchemaRow,
   SessionSummary,
@@ -114,4 +115,9 @@ export function rowViewSection(
   return request(
     `/api/row-view${query({ kind, all_columns: allColumns, group, side, page, page_size: pageSize })}`,
   );
+}
+
+/** Both files in the old file's order, paged by line. */
+export function procrustesView(page: number, pageSize: number): Promise<ProcrustesViewData> {
+  return request(`/api/procrustes${query({ page, page_size: pageSize })}`);
 }
