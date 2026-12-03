@@ -395,6 +395,44 @@ pub struct SideBySideDto {
     pub statuses_withheld: bool,
 }
 
+/// One row on one axis of the row mapping: the row at a position of its own
+/// file, and where it went to (or came from) in the other.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct RowMappingRowDto {
+    /// One-based position in this row's own file.
+    pub pos: u32,
+    pub key: Vec<ValueDto>,
+    /// `matched`, `moved`, `fanout`, and `dropped` (old axis) or `added`
+    /// (new axis), from `Diff::aligned()`; `None` when links are withheld.
+    pub status: Option<String>,
+    /// The one-based positions of this row's counterparts in the other file:
+    /// one for a matched or moved row, several for a fanout's old row, none
+    /// for an added or dropped row or when links are withheld.
+    pub partners: Vec<u32>,
+}
+
+/// A window of the row mapping: for the zero-based positions `from..to`,
+/// the old rows and the new rows at those positions, each with its
+/// counterparts on the other side. Both axes share one vertical scale, so
+/// the window is the same span of each file.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct RowMappingDto {
+    /// The window, clamped to the taller file's row count.
+    pub from: usize,
+    pub to: usize,
+    /// Each file's whole row count.
+    pub old_rows: usize,
+    pub new_rows: usize,
+    /// The old file's rows in the window, in position order.
+    pub old: Vec<RowMappingRowDto>,
+    /// The new file's rows in the window, in position order.
+    pub new: Vec<RowMappingRowDto>,
+    /// Set when the diff is regenerated: the row matching is declared
+    /// untrustworthy, so no row carries a status or a link, but both axes
+    /// still show every row.
+    pub links_withheld: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::format_double;

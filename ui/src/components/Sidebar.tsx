@@ -19,6 +19,11 @@ interface EntrySpec {
    * kind of change, so it has nothing to count and always applies.
    */
   count?: (summary: SessionSummary) => number;
+  /**
+   * A reason the view does not apply to this diff even with a count, or
+   * null when it does; the reason shown in place of `reason`.
+   */
+  blocked?: (summary: SessionSummary) => string | null;
 }
 
 /**
@@ -49,6 +54,15 @@ const ENTRIES: EntrySpec[] = [
     reason: "No rows or columns reordered",
     count: (s) => s.moved_rows + s.moved_columns,
   },
+  // The pairing of old to new row positions. Under a positional key every
+  // row is paired with its own position, so every line would be level.
+  {
+    view: "row-mapping",
+    label: "Row mapping",
+    reason: "Every row is in its original position",
+    count: (s) => s.moved_rows + s.added_rows + s.dropped_rows + s.fanout_groups,
+    blocked: (s) => (s.key_positional ? "Rows are matched by position" : null),
+  },
   // Both files exactly as written: it states nothing the diff inferred, so
   // it applies to every diff, unchanged and regenerated ones included.
   { view: "side-by-side", label: "Side by side", reason: "" },
@@ -68,12 +82,16 @@ function schemaChanges(summary: SessionSummary): number {
  * Whether a view applies to this diff. The schema always does — it is the
  * reader's orientation and shows the key even when nothing changed — and so
  * does the side-by-side view of the inputs, which has no count; every other
- * view applies when it has something in it.
+ * view applies when it has something in it and nothing blocks it.
  */
 export function viewApplies(summary: SessionSummary, view: View): boolean {
   if (view === "schema") return true;
   const spec = ENTRIES.find((entry) => entry.view === view);
-  return spec !== undefined && (spec.count === undefined || spec.count(summary) > 0);
+  return (
+    spec !== undefined &&
+    (spec.count === undefined || spec.count(summary) > 0) &&
+    (spec.blocked?.(summary) ?? null) === null
+  );
 }
 
 /** The selection a view opens with from its sidebar entry. */
@@ -118,7 +136,7 @@ export function Sidebar({ summary, selection, onSelect }: SidebarProps) {
               view={spec.view}
               label={spec.label}
               count={spec.count?.(summary) ?? null}
-              reason={applies ? null : spec.reason}
+              reason={applies ? null : (spec.blocked?.(summary) ?? spec.reason)}
               active={
                 selection.view === spec.view &&
                 (!("group" in selection) || selection.group === null)

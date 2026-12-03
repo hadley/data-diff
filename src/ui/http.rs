@@ -158,6 +158,17 @@ impl Server {
                     )
                 })
             }),
+            ("GET", "/api/row-mapping") => self.json(|| {
+                // A window of positions, zero-based and half-open; both
+                // bounds are required, a whole window being the request.
+                let (Some(from), Some(to)) = (query.number("from"), query.number("to")) else {
+                    return Err("from and to must both be non-negative integers".to_owned());
+                };
+                if from > to {
+                    return Err(format!("from ({from}) must not be past to ({to})"));
+                }
+                self.with(|session| commands::row_mapping(session, from as usize, to as usize))
+            }),
             ("GET", "/api/edited-groups") => self.json(|| self.with(commands::edited_groups)),
             ("GET", "/api/column-groups") => {
                 self.json(|| self.with(commands::edited_column_groups))

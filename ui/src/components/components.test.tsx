@@ -5,6 +5,7 @@ afterEach(cleanup);
 import type { Page, SessionSummary } from "../types";
 import { Caveats } from "./Caveats";
 import { ProcrustesView } from "./ProcrustesView";
+import { BAND_WIDTH, RowMappingView } from "./RowMappingView";
 import { Sidebar, viewApplies } from "./Sidebar";
 import { SideBySideView } from "./SideBySideView";
 import { Swatch } from "./Swatch";
@@ -195,6 +196,7 @@ describe("Sidebar", () => {
       "Rows dropped",
       "Rows moved",
       "Procrustes view",
+      "Row mapping",
       "Side by side",
       "Fanout",
       "Cells edited",
@@ -242,7 +244,30 @@ describe("Sidebar", () => {
     fireEvent.click(schema);
     expect(selections).toEqual([{ view: "schema" }]);
     // Everything else is greyed but the side-by-side view of the inputs.
-    expect(document.querySelectorAll(".entry.unavailable").length).toBe(8);
+    expect(document.querySelectorAll(".entry.unavailable").length).toBe(9);
+  });
+
+  it("greys out the row mapping when no row left its place, or rows pair by position", () => {
+    const reasonOf = (overrides: Partial<SessionSummary>) => {
+      cleanup();
+      render(<Sidebar summary={summary(overrides)} selection={{ view: "schema" }} onSelect={() => {}} />);
+      const entry = screen.getByText("Row mapping").closest("button")!;
+      const id = entry.getAttribute("aria-describedby");
+      return id === null ? null : document.getElementById(id)!.textContent;
+    };
+    // Edits alone leave every row where it was.
+    const edits = { cells: 4, cover_rows: 2, cover_columns: 1 };
+    expect(viewApplies(summary(edits), "row-mapping")).toBe(false);
+    expect(reasonOf(edits)).toBe("Every row is in its original position");
+    // Moves, additions, drops and fanouts each make it apply.
+    for (const field of ["moved_rows", "added_rows", "dropped_rows", "fanout_groups"] as const) {
+      expect(viewApplies(summary({ [field]: 1 }), "row-mapping")).toBe(true);
+    }
+    expect(reasonOf({ added_rows: 2 })).toBe(null);
+    // Under a positional key every line would be level.
+    const positional = { added_rows: 2, key_positional: true };
+    expect(viewApplies(summary(positional), "row-mapping")).toBe(false);
+    expect(reasonOf(positional)).toBe("Rows are matched by position");
   });
 
   it("never greys out the side-by-side view, which shows no count", () => {
@@ -522,6 +547,180 @@ describe("SideBySideView", () => {
     expect(await screen.findByRole("note")).toBeTruthy();
     expect(await screen.findByText("twenty")).toBeTruthy();
     expect(document.querySelectorAll("tbody .row-status[data-status]").length).toBe(0);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("RowMappingView", () => {
+  const key = (text: string) => [{ kind: "int64", text }];
+  type Row = { pos: number; key: { kind: string; text: string }[]; status: string | null; partners: number[] };
+
+  /**
+   * A stub server over whole axes: each request gets the rows in its window.
+   * By default, order-edit's shape: old row 5 moves to the top, the other
+   * four shift down by one, new row 6 is appended; old row 6 is dropped in
+   * a sixth-row variant below.
+   */
+  function stub(old: Row[], neu: Row[], withheld = false) {
+    const requests: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        requests.push(url);
+        const params = new URL(url, "http://localhost").searchParams;
+        const height = Math.max(old.length, neu.length);
+        const to = Math.min(Number(params.get("to")), height);
+        const from = Math.min(Number(params.get("from")), to);
+        const inWindow = (row: Row) => row.pos - 1 >= from && row.pos - 1 < to;
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              from,
+              to,
+              old_rows: old.length,
+              new_rows: neu.length,
+              old: old.filter(inWindow),
+              new: neu.filter(inWindow),
+              links_withheld: withheld,
+            }),
+        });
+      }),
+    );
+    return requests;
+  }
+
+  const orderEdit = () => {
+    const old: Row[] = [101, 102, 103, 104].map((id, i) => ({
+      pos: i + 1,
+      key: key(String(id)),
+      status: "matched",
+      partners: [i + 2],
+    }));
+    old.push({ pos: 5, key: key("105"), status: "moved", partners: [1] });
+    old.push({ pos: 6, key: key("107"), status: "dropped", partners: [] });
+    const neu: Row[] = [{ pos: 1, key: key("105"), status: "moved", partners: [5] }];
+    [101, 102, 103, 104].forEach((id, i) =>
+      neu.push({ pos: i + 2, key: key(String(id)), status: "matched", partners: [i + 1] }),
+    );
+    neu.push({ pos: 6, key: key("106"), status: "added", partners: [] });
+    return { old, neu };
+  };
+
+  const links = () => [...document.querySelectorAll(".mapping-link")];
+
+  it("draws the move in the accent, on top of the rows it shifted", async () => {
+    const { old, neu } = orderEdit();
+    const requests = stub(old, neu);
+    render(<RowMappingView keyColumns={["id"]} onlyMoved={false} />);
+    expect(await screen.findByText("106")).toBeTruthy();
+    expect(requests).toEqual(["/api/row-mapping?from=0&to=50"]);
+
+    const kinds = links().map((link) => [...link.classList].find((c) => c !== "mapping-link"));
+    // Four muted shifts first, then the stubs, the move last.
+    expect(kinds).toEqual(["matched", "matched", "matched", "matched", "dropped", "added", "moved"]);
+    const moved = links().at(-1)!;
+    expect(moved.classList.contains("moved")).toBe(true);
+    expect(moved.querySelector("title")!.textContent).toBe("105: old row 5 → new row 1 (moved)");
+    const stroke = moved.querySelector("line.stroke")!;
+    // From old row 5 to new row 1, across the band, row centres on one scale.
+    expect(stroke.getAttribute("x1")).toBe("0");
+    expect(stroke.getAttribute("x2")).toBe(String(BAND_WIDTH));
+    expect(Number(stroke.getAttribute("y1"))).toBe(4 * ROW_HEIGHT + ROW_HEIGHT / 2);
+    expect(Number(stroke.getAttribute("y2"))).toBe(ROW_HEIGHT / 2);
+    // Each axis lists its own rows, key then number on the old side.
+    const oldAxis = screen.getByLabelText("old rows");
+    expect(oldAxis.querySelector(".mapping-row")!.textContent).toBe("1011");
+    const newAxis = screen.getByLabelText("new rows");
+    expect(newAxis.querySelector(".mapping-row")!.textContent).toBe("1105");
+    expect(newAxis.querySelector(".mapping-row")!.getAttribute("data-status")).toBe("moved");
+    expect(screen.queryByRole("note")).toBe(null);
+    vi.unstubAllGlobals();
+  });
+
+  it("stubs an added row into the new axis and a dropped row off the old one", async () => {
+    const { old, neu } = orderEdit();
+    stub(old, neu);
+    render(<RowMappingView keyColumns={["id"]} onlyMoved={false} />);
+    await screen.findByText("106");
+    const dropped = document.querySelector(".mapping-link.dropped line.stroke")!;
+    expect(dropped.getAttribute("x1")).toBe("0");
+    expect(Number(dropped.getAttribute("x2"))).toBeLessThan(BAND_WIDTH / 2);
+    expect(dropped.getAttribute("y1")).toBe(dropped.getAttribute("y2"));
+    expect(Number(dropped.getAttribute("y1"))).toBe(5 * ROW_HEIGHT + ROW_HEIGHT / 2);
+    const added = document.querySelector(".mapping-link.added line.stroke")!;
+    expect(added.getAttribute("x2")).toBe(String(BAND_WIDTH));
+    expect(Number(added.getAttribute("x1"))).toBeGreaterThan(BAND_WIDTH / 2);
+    expect(document.querySelector(".mapping-link.added title")!.textContent).toBe(
+      "106: not in old → new row 6 (added: not in the old file)",
+    );
+    vi.unstubAllGlobals();
+  });
+
+  it("hides the shifted rows' lines when only moves are asked for", async () => {
+    const { old, neu } = orderEdit();
+    stub(old, neu);
+    render(<RowMappingView keyColumns={["id"]} onlyMoved={true} />);
+    await screen.findByText("106");
+    const kinds = links().map((link) => [...link.classList].find((c) => c !== "mapping-link"));
+    expect(kinds).toEqual(["dropped", "added", "moved"]);
+    // The axes keep every row.
+    expect(screen.getByLabelText("old rows").querySelectorAll(".mapping-row").length).toBe(6);
+    vi.unstubAllGlobals();
+  });
+
+  it("highlights a hovered line and its two rows, drawing it last", async () => {
+    const { old, neu } = orderEdit();
+    stub(old, neu);
+    render(<RowMappingView keyColumns={["id"]} onlyMoved={false} />);
+    await screen.findByText("106");
+    fireEvent.mouseEnter(document.querySelector('[data-link="1-2"]')!);
+    const hovered = links().at(-1)!;
+    expect(hovered.getAttribute("data-link")).toBe("1-2");
+    expect(hovered.classList.contains("hovered")).toBe(true);
+    const lit = [...document.querySelectorAll(".mapping-row.hovered")].map((row) => row.textContent);
+    expect(lit).toEqual(["1011", "2101"]);
+    fireEvent.mouseLeave(hovered);
+    expect(document.querySelector(".mapping-link.hovered")).toBe(null);
+    vi.unstubAllGlobals();
+  });
+
+  it("runs a line to an off-window partner out through the window's edge", async () => {
+    // A 100-row table whose last row moved to the top: only the first
+    // window renders, so the move's old end lies far below it.
+    const old: Row[] = [];
+    const neu: Row[] = [{ pos: 1, key: key("100"), status: "moved", partners: [100] }];
+    for (let i = 1; i <= 100; i++) {
+      old.push(
+        i === 100
+          ? { pos: 100, key: key("100"), status: "moved", partners: [1] }
+          : { pos: i, key: key(String(i)), status: "matched", partners: [i + 1] },
+      );
+      if (i < 100) neu.push({ pos: i + 1, key: key(String(i)), status: "matched", partners: [i] });
+    }
+    stub(old, neu);
+    render(<RowMappingView keyColumns={["id"]} onlyMoved={false} />);
+    await vi.waitFor(() => expect(document.querySelector(".mapping-link.moved")).not.toBe(null));
+    const svg = document.querySelector("svg.mapping-lines")!;
+    const height = Number(svg.getAttribute("height"));
+    expect(height).toBeGreaterThan(0);
+    expect(height).toBeLessThan(100 * ROW_HEIGHT);
+    // Old row 100 is outside the window, but the move is drawn from it.
+    const moved = document.querySelector(".mapping-link.moved line.stroke")!;
+    expect(Number(moved.getAttribute("y1"))).toBe(99 * ROW_HEIGHT + ROW_HEIGHT / 2);
+    expect(Number(moved.getAttribute("y1"))).toBeGreaterThan(height);
+    expect(Number(moved.getAttribute("y2"))).toBe(ROW_HEIGHT / 2);
+    vi.unstubAllGlobals();
+  });
+
+  it("explains withheld links on a regenerated table, still showing both axes", async () => {
+    const rows = (prefix: string): Row[] =>
+      [1, 2].map((pos) => ({ pos, key: key(`${prefix}${pos}`), status: null, partners: [] }));
+    stub(rows("1"), rows("2"), true);
+    render(<RowMappingView keyColumns={["id"]} onlyMoved={false} />);
+    expect(await screen.findByRole("note")).toBeTruthy();
+    expect(await screen.findByText("22")).toBeTruthy();
+    expect(links().length).toBe(0);
     vi.unstubAllGlobals();
   });
 });

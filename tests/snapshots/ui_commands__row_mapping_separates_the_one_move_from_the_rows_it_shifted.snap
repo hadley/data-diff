@@ -1,0 +1,156 @@
+---
+source: tests/ui_commands.rs
+expression: view
+---
+{
+  "from": 0,
+  "to": 6,
+  "old_rows": 5,
+  "new_rows": 6,
+  "old": [
+    {
+      "pos": 1,
+      "key": [
+        {
+          "kind": "int64",
+          "text": "101"
+        }
+      ],
+      "status": "matched",
+      "partners": [
+        2
+      ]
+    },
+    {
+      "pos": 2,
+      "key": [
+        {
+          "kind": "int64",
+          "text": "102"
+        }
+      ],
+      "status": "matched",
+      "partners": [
+        3
+      ]
+    },
+    {
+      "pos": 3,
+      "key": [
+        {
+          "kind": "int64",
+          "text": "103"
+        }
+      ],
+      "status": "matched",
+      "partners": [
+        4
+      ]
+    },
+    {
+      "pos": 4,
+      "key": [
+        {
+          "kind": "int64",
+          "text": "104"
+        }
+      ],
+      "status": "matched",
+      "partners": [
+        5
+      ]
+    },
+    {
+      "pos": 5,
+      "key": [
+        {
+          "kind": "int64",
+          "text": "105"
+        }
+      ],
+      "status": "moved",
+      "partners": [
+        1
+      ]
+    }
+  ],
+  "new": [
+    {
+      "pos": 1,
+      "key": [
+        {
+          "kind": "int64",
+          "text": "105"
+        }
+      ],
+      "status": "moved",
+      "partners": [
+        5
+      ]
+    },
+    {
+      "pos": 2,
+      "key": [
+        {
+          "kind": "int64",
+          "text": "101"
+        }
+      ],
+      "status": "matched",
+      "partners": [
+        1
+      ]
+    },
+    {
+      "pos": 3,
+      "key": [
+        {
+          "kind": "int64",
+          "text": "102"
+        }
+      ],
+      "status": "matched",
+      "partners": [
+        2
+      ]
+    },
+    {
+      "pos": 4,
+      "key": [
+        {
+          "kind": "int64",
+          "text": "103"
+        }
+      ],
+      "status": "matched",
+      "partners": [
+        3
+      ]
+    },
+    {
+      "pos": 5,
+      "key": [
+        {
+          "kind": "int64",
+          "text": "104"
+        }
+      ],
+      "status": "matched",
+      "partners": [
+        4
+      ]
+    },
+    {
+      "pos": 6,
+      "key": [
+        {
+          "kind": "int64",
+          "text": "106"
+        }
+      ],
+      "status": "added",
+      "partners": []
+    }
+  ],
+  "links_withheld": false
+}

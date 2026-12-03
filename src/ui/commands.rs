@@ -13,8 +13,9 @@ use crate::{AlignedColumn, AlignedRow, Diff, KeyBasis, Side};
 use crate::ui::dto::{
     self, CellRowDto, ColumnCellDto, ColumnGroupSummaryDto, ColumnGroupsDto, ColumnHeaderDto,
     ColumnRowDto, ColumnViewDto, EditedGroupSummaryDto, EditedGroupsDto, FanoutGroupDto, PageDto,
-    ProcrustesColumnDto, ProcrustesRowDto, ProcrustesViewDto, RowLineDto, RowViewDto, SchemaRowDto,
-    SessionSummaryDto, SideBySideDto, SideColumnDto, SideRowDto, ValueDto,
+    ProcrustesColumnDto, ProcrustesRowDto, ProcrustesViewDto, RowLineDto, RowMappingDto,
+    RowMappingRowDto, RowViewDto, SchemaRowDto, SessionSummaryDto, SideBySideDto, SideColumnDto,
+    SideRowDto, ValueDto,
 };
 use crate::ui::session::Session;
 
@@ -1224,36 +1225,51 @@ pub fn procrustes_view(session: &Session, page: usize, page_size: usize) -> Proc
     }
 }
 
-/// Each row's status on one side, indexed by zero-based position, read from
-/// the alignment: a matched row is `matched` or `moved`, a fanout's rows on
-/// both sides are `fanout`, and a row with no counterpart is `dropped` (old)
-/// or `added` (new).
-fn side_statuses(session: &Session, side: Side) -> Vec<Option<&'static str>> {
+/// Each row's status on one side and its counterparts' one-based positions
+/// on the other, indexed by zero-based position, read from the alignment: a
+/// matched row is `matched` or `moved` (membership in `Diff::order.rows`)
+/// with its one partner, a fanout's old row is `fanout` with each of its new
+/// rows and each new row `fanout` with the old one, and a row with no
+/// counterpart is `dropped` (old) or `added` (new) with none.
+fn side_links(session: &Session, side: Side) -> Vec<Option<(&'static str, Vec<usize>)>> {
     let rows = match side {
         Side::Old => session.old.num_rows(),
         Side::New => session.new.num_rows(),
     };
-    let mut statuses = vec![None; rows];
-    let mut set = |position: usize, status| statuses[position - 1] = Some(status);
+    let mut links = vec![None; rows];
+    let mut set =
+        |position: usize, status, partners| links[position - 1] = Some((status, partners));
     for row in &session.alignment.rows {
         match (row, side) {
             (AlignedRow::Matched { row, moved }, _) => {
                 let (old, new) = row.positions();
                 let status = if *moved { "moved" } else { "matched" };
-                set(if side == Side::Old { old } else { new }, status);
+                match side {
+                    Side::Old => set(old, status, vec![new]),
+                    Side::New => set(new, status, vec![old]),
+                }
             }
-            (AlignedRow::Dropped { old }, Side::Old) => set(*old, "dropped"),
-            (AlignedRow::Added { new }, Side::New) => set(*new, "added"),
-            (AlignedRow::Fanout { old, .. }, Side::Old) => set(*old, "fanout"),
-            (AlignedRow::Fanout { new, .. }, Side::New) => {
+            (AlignedRow::Dropped { old }, Side::Old) => set(*old, "dropped", Vec::new()),
+            (AlignedRow::Added { new }, Side::New) => set(*new, "added", Vec::new()),
+            (AlignedRow::Fanout { old, new }, Side::Old) => set(*old, "fanout", new.clone()),
+            (AlignedRow::Fanout { old, new }, Side::New) => {
                 for &new in new {
-                    set(new, "fanout");
+                    set(new, "fanout", vec![*old]);
                 }
             }
             (AlignedRow::Dropped { .. } | AlignedRow::Added { .. }, _) => {}
         }
     }
-    statuses
+    links
+}
+
+/// Each row's status on one side, indexed by zero-based position: the
+/// statuses of [`side_links`] without the partners.
+fn side_statuses(session: &Session, side: Side) -> Vec<Option<&'static str>> {
+    side_links(session, side)
+        .into_iter()
+        .map(|link| link.map(|(status, _)| status))
+        .collect()
 }
 
 /// One file exactly as written, for one pane of the side-by-side view: its
@@ -1298,5 +1314,51 @@ pub fn side_by_side(session: &Session, side: Side, page: usize, page_size: usize
             .collect(),
         rows: dto::page(items, rows, page, page_size),
         statuses_withheld,
+    }
+}
+
+/// A window of the row mapping: the old and new rows at the zero-based
+/// positions `from..to`, each with its key, its status and its counterparts'
+/// positions on the other side. The two axes share one vertical scale, so the
+/// window is clamped to the taller file and each side lists only the rows it
+/// has there. Everything comes from the alignment, so `moved` is exactly
+/// membership in `Diff::order.rows` — a row that only shifted around the
+/// moves, additions and drops is `matched`, whatever its two positions. A
+/// regenerated diff withholds statuses and links but keeps both axes.
+pub fn row_mapping(session: &Session, from: usize, to: usize) -> RowMappingDto {
+    let old_rows = session.old.num_rows();
+    let new_rows = session.new.num_rows();
+    let to = to.min(old_rows.max(new_rows));
+    let from = from.min(to);
+    let links_withheld = session.diff.regeneration.is_some();
+    let axis = |side: Side, rows: usize| -> Vec<RowMappingRowDto> {
+        let links = if links_withheld {
+            vec![None; rows]
+        } else {
+            side_links(session, side)
+        };
+        (from..to.min(rows))
+            .map(|row| {
+                let (status, partners) = match &links[row] {
+                    Some((status, partners)) => (Some((*status).to_owned()), partners.clone()),
+                    None => (None, Vec::new()),
+                };
+                RowMappingRowDto {
+                    pos: row as u32 + 1,
+                    key: key_values(session, side, row),
+                    status,
+                    partners: partners.iter().map(|&p| p as u32).collect(),
+                }
+            })
+            .collect()
+    };
+    RowMappingDto {
+        from,
+        to,
+        old_rows,
+        new_rows,
+        old: axis(Side::Old, old_rows),
+        new: axis(Side::New, new_rows),
+        links_withheld,
     }
 }

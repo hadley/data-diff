@@ -203,7 +203,22 @@ fn every_route_serves_an_open_session() {
         assert_eq!(view["rows"]["items"][0]["pos"], 3);
     }
 
-    // The sidebar's edited-group sub-entries and the group filter they
+    // The row mapping: a window of positions on both axes, clamped to the
+    // taller file. The fixture drops old row 5 and adds new row 5.
+    let (status, view) = get(address, "/api/row-mapping?from=3&to=99");
+    assert_eq!(status, 200);
+    assert_eq!(
+        (view["from"].as_u64(), view["to"].as_u64()),
+        (Some(3), Some(5))
+    );
+    assert_eq!(
+        (view["old_rows"].as_u64(), view["new_rows"].as_u64()),
+        (Some(5), Some(5))
+    );
+    assert_eq!(view["old"][1]["status"], "dropped");
+    assert_eq!(view["new"][1]["status"], "added");
+    assert_eq!(view["old"][0]["partners"], serde_json::json!([4]));
+
     // drive. This fixture's edits are covered by a column edit, so the
     // edited section is empty and group 0 does not exist — an empty page,
     // not an error.
@@ -323,6 +338,19 @@ fn malformed_requests_get_errors_not_crashes() {
             body["error"].as_str().unwrap().contains("old or new"),
             "{target}"
         );
+    }
+
+    // The row mapping needs a whole, well-ordered window.
+    for target in [
+        "/api/row-mapping",
+        "/api/row-mapping?from=0",
+        "/api/row-mapping?from=-1&to=5",
+        "/api/row-mapping?from=a&to=5",
+        "/api/row-mapping?from=5&to=2",
+    ] {
+        let (status, body) = get(address, target);
+        assert_eq!(status, 400, "{target}");
+        assert!(body["error"].as_str().unwrap().contains("from"), "{target}");
     }
 
     // The server is still up after all of it.

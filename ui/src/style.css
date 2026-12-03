@@ -721,6 +721,111 @@ input::placeholder { color: var(--ink-faint); }
   color: var(--ink-soft);
 }
 
+/* The row mapping: the old axis, the band of lines, the new axis, on one
+   vertical scale. Rows run at the windowed tables' fixed height (ROW_HEIGHT
+   in VirtualTable), and the band's width is BAND_WIDTH in RowMappingView:
+   the line math counts on both. Only the window of rows renders, positioned
+   absolutely inside a grid as tall as the taller file. */
+.row-mapping {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+.mapping-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px minmax(0, 1fr);
+}
+.mapping-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: 27px;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  border-bottom: 1px solid var(--rule);
+  background: var(--card);
+}
+.mapping-axis-head,
+.mapping-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+.mapping-axis-head.old,
+.mapping-axis.old .mapping-row { justify-content: flex-end; }
+.mapping-axis,
+.mapping-band { position: relative; }
+.mapping-window {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+.mapping-row {
+  height: 29px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+.mapping-row .mapping-key,
+.mapping-axis-head .mapping-key {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.mapping-row .mapping-pos {
+  min-width: 3ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-faint);
+}
+.mapping-axis.new .mapping-pos { text-align: left; }
+.mapping-row.hovered { background: var(--hover-row); }
+.mapping-row[data-status="moved"] .mapping-pos { color: var(--accent2); font-weight: 650; }
+.mapping-row[data-status="added"] .mapping-pos { color: var(--added); }
+.mapping-row[data-status="dropped"] .mapping-pos { color: var(--dropped); }
+
+/* The band: the SVG spans the rendered window and clips each line at its
+   edge, so a line to an off-window partner leaves at its true angle. */
+.mapping-lines {
+  position: absolute;
+  left: 0;
+  display: block;
+  overflow: hidden;
+}
+.mapping-link line { stroke-linecap: round; fill: none; }
+.mapping-link .hit {
+  stroke: transparent;
+  stroke-width: 9;
+  pointer-events: stroke;
+}
+.mapping-link .stroke { pointer-events: none; }
+/* Rows that only shifted are muted; the moves wear the accent the moved
+   marks elsewhere wear; additions and drops their change-kind hue. */
+.mapping-link.matched .stroke {
+  stroke: var(--ink-faint);
+  stroke-opacity: 0.5;
+  stroke-width: 1.25;
+}
+.mapping-link.fanout .stroke {
+  stroke: var(--ink-soft);
+  stroke-width: 1.25;
+  stroke-dasharray: 4 3;
+}
+.mapping-link.moved .stroke { stroke: var(--accent2); stroke-width: 2; }
+.mapping-link.added .stroke { stroke: var(--added); stroke-width: 3; }
+.mapping-link.dropped .stroke { stroke: var(--dropped); stroke-width: 3; }
+.mapping-link.hovered .stroke {
+  stroke-opacity: 1;
+  stroke-width: 3.5;
+}
+.mapping-link.matched.hovered .stroke { stroke: var(--ink-soft); }
+
 /* The side-by-side view: two files as written, old left and new right.
    Each pane scrolls horizontally on its own; vertical scrolling is mirrored
    between them in SideBySideView, which pads both tables to one height.

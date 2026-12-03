@@ -177,6 +177,29 @@ export interface SideBySideData {
   statuses_withheld: boolean;
 }
 
+/** One row on one axis of the row mapping. */
+export interface RowMappingRow {
+  /** One-based position in its own file. */
+  pos: number;
+  key: ValueDto[];
+  /** Null when the diff is regenerated and links are withheld. */
+  status: SideRowStatus | null;
+  /** One-based positions of the row's counterparts in the other file. */
+  partners: number[];
+}
+
+/** A window of zero-based positions [from, to) of the row mapping. */
+export interface RowMappingData {
+  from: number;
+  to: number;
+  old_rows: number;
+  new_rows: number;
+  old: RowMappingRow[];
+  new: RowMappingRow[];
+  /** True for a regenerated table: the axes show without links. */
+  links_withheld: boolean;
+}
+
 /** The sidebar's selection: which component the main panel shows. */
 export type Selection =
   | { view: "schema" }
@@ -186,6 +209,7 @@ export type Selection =
   | { view: "dropped" }
   | { view: "moved" }
   | { view: "procrustes" }
+  | { view: "row-mapping" }
   | { view: "side-by-side" }
   | { view: "fanout" }
   | { view: "cells" };

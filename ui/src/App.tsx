@@ -4,6 +4,7 @@ import { Caveats } from "./components/Caveats";
 import { CellView } from "./components/CellView";
 import { ColumnView, type ColumnOptions } from "./components/ColumnView";
 import { ProcrustesView } from "./components/ProcrustesView";
+import { RowMappingView } from "./components/RowMappingView";
 import { EditedView, FanoutView, RowsKindView } from "./components/RowView";
 import { SchemaPanel } from "./components/SchemaPanel";
 import { SideBySideView } from "./components/SideBySideView";
@@ -34,6 +35,9 @@ export function App() {
   const [cellByColumn, setCellByColumn] = useState(false);
   // The cell view is the evidence layer, so added/dropped rows are opt-in.
   const [cellAddedDropped, setCellAddedDropped] = useState(false);
+  // The row mapping shows every line by default; the control keeps only
+  // the moves, additions, drops and fanouts.
+  const [mappingOnlyMoved, setMappingOnlyMoved] = useState(false);
   // The old/new side the two-sided views show, shared so it survives view
   // switches.
   const [side, setSide] = useState<Side>("old");
@@ -130,6 +134,14 @@ export function App() {
             onChange={setEditedAllColumns}
           />
         )}
+        {selection.view === "row-mapping" && (
+          <Toggle
+            off="all rows"
+            on="only moved"
+            checked={mappingOnlyMoved}
+            onChange={setMappingOnlyMoved}
+          />
+        )}
         {selection.view === "cells" && (
           <>
             <Toggle off="by key" on="by column" checked={cellByColumn} onChange={setCellByColumn} />
@@ -170,6 +182,9 @@ export function App() {
             )}
             {selection.view === "procrustes" && (
               <ProcrustesView keyColumns={summary.key_columns} side={side} />
+            )}
+            {selection.view === "row-mapping" && (
+              <RowMappingView keyColumns={summary.key_columns} onlyMoved={mappingOnlyMoved} />
             )}
             {selection.view === "side-by-side" && (
               <SideBySideView oldPath={summary.old_path} newPath={summary.new_path} />

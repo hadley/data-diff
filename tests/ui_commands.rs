@@ -426,6 +426,8 @@ fn repeated_commands_are_byte_identical() {
     let session = fixture();
     // The summary carries the text output; this one opens with problem lines.
     let problems = problem_session();
+    // A reorder, for the row mapping's moved and shifted lines.
+    let order = demo("order-edit");
     let run = || {
         serde_json::to_string(&commands::session_summary(&session)).unwrap()
             + &serde_json::to_string(&commands::session_summary(&problems)).unwrap()
@@ -443,6 +445,8 @@ fn repeated_commands_are_byte_identical() {
             + &serde_json::to_string(&commands::procrustes_view(&session, 0, 10)).unwrap()
             + &serde_json::to_string(&commands::side_by_side(&session, Side::Old, 0, 10)).unwrap()
             + &serde_json::to_string(&commands::side_by_side(&session, Side::New, 0, 10)).unwrap()
+            + &serde_json::to_string(&commands::row_mapping(&session, 0, 10)).unwrap()
+            + &serde_json::to_string(&commands::row_mapping(&order, 2, 6)).unwrap()
     };
     assert_eq!(run(), run());
 }
@@ -737,6 +741,160 @@ fn side_by_side_still_shows_a_regenerated_tables_rows() {
             .collect();
         assert_eq!(shown, readings);
     }
+}
+
+/// One axis of a row-mapping window: each row's position, key text, status
+/// and partner positions.
+type Axis = Vec<(u32, String, Option<String>, Vec<u32>)>;
+
+fn axis(rows: &[data_diff::ui::dto::RowMappingRowDto]) -> Axis {
+    rows.iter()
+        .map(|row| {
+            (
+                row.pos,
+                row.key
+                    .iter()
+                    .map(|v| v.text.as_str())
+                    .collect::<Vec<_>>()
+                    .join(","),
+                row.status.clone(),
+                row.partners.clone(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn row_mapping_separates_the_one_move_from_the_rows_it_shifted() {
+    // row_order(5 -> 1) and one appended row: rows 101-104 each sit one
+    // position lower in new, but only 105 moved.
+    let session = demo("order-edit");
+
+    let view = commands::row_mapping(&session, 0, 50);
+    insta::assert_json_snapshot!(view);
+
+    assert_eq!((view.from, view.to), (0, 6));
+    assert_eq!((view.old_rows, view.new_rows), (5, 6));
+    assert!(!view.links_withheld);
+    let s = |s: &str| Some(s.to_owned());
+    assert_eq!(
+        axis(&view.old),
+        [
+            (1, "101".to_owned(), s("matched"), vec![2]),
+            (2, "102".to_owned(), s("matched"), vec![3]),
+            (3, "103".to_owned(), s("matched"), vec![4]),
+            (4, "104".to_owned(), s("matched"), vec![5]),
+            (5, "105".to_owned(), s("moved"), vec![1]),
+        ]
+    );
+    assert_eq!(
+        axis(&view.new),
+        [
+            (1, "105".to_owned(), s("moved"), vec![5]),
+            (2, "101".to_owned(), s("matched"), vec![1]),
+            (3, "102".to_owned(), s("matched"), vec![2]),
+            (4, "103".to_owned(), s("matched"), vec![3]),
+            (5, "104".to_owned(), s("matched"), vec![4]),
+            // The appended row has no old partner.
+            (6, "106".to_owned(), s("added"), vec![]),
+        ]
+    );
+
+    // `moved` is exactly membership in `Diff::order.rows`.
+    let moved: Vec<(usize, usize)> = session
+        .diff
+        .order
+        .rows
+        .iter()
+        .map(|row| row.positions())
+        .collect();
+    let marked: Vec<(usize, usize)> = view
+        .old
+        .iter()
+        .filter(|row| row.status.as_deref() == Some("moved"))
+        .map(|row| (row.pos as usize, row.partners[0] as usize))
+        .collect();
+    assert_eq!(marked, moved);
+}
+
+#[test]
+fn row_mapping_windows_end_part_way_and_clamp_to_the_taller_file() {
+    let session = demo("order-edit");
+
+    // A window in the middle: each axis lists its own rows there, and a
+    // row's partner may lie outside the window.
+    let view = commands::row_mapping(&session, 3, 5);
+    assert_eq!((view.from, view.to), (3, 5));
+    let positions = |rows: &Axis| rows.iter().map(|row| row.0).collect::<Vec<_>>();
+    assert_eq!(positions(&axis(&view.old)), [4, 5]);
+    assert_eq!(positions(&axis(&view.new)), [4, 5]);
+    assert_eq!(view.old[1].partners, [1]);
+
+    // Past the shorter file only the taller one has rows; past both, none.
+    let tail = commands::row_mapping(&session, 5, 50);
+    assert_eq!((tail.from, tail.to), (5, 6));
+    assert!(tail.old.is_empty());
+    assert_eq!(positions(&axis(&tail.new)), [6]);
+    let beyond = commands::row_mapping(&session, 40, 50);
+    assert_eq!((beyond.from, beyond.to), (6, 6));
+    assert!(beyond.old.is_empty() && beyond.new.is_empty());
+    assert_eq!((beyond.old_rows, beyond.new_rows), (5, 6));
+}
+
+#[test]
+fn row_mapping_links_a_fanout_to_each_new_row_and_stubs_drops() {
+    let old = table! {
+        "id" => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+        "qty" => [0, 0, 0, 10, 0, 0, 0, 0, 0, 0],
+    };
+    let new = table! {
+        "id" => [1, 2, 3, 4, 4, 5, 6, 7, 8, 9, 10],
+        "qty" => [0, 0, 0, 10, 4, 0, 0, 0, 0, 0, 0],
+    };
+    let session = session(old, new, "id");
+    let view = commands::row_mapping(&session, 0, 100);
+    let fanout = |rows: &Axis| -> Vec<(u32, Vec<u32>)> {
+        rows.iter()
+            .filter(|row| row.2.as_deref() == Some("fanout"))
+            .map(|row| (row.0, row.3.clone()))
+            .collect()
+    };
+    assert_eq!(fanout(&axis(&view.old)), [(4, vec![4, 5])]);
+    assert_eq!(fanout(&axis(&view.new)), [(4, vec![4]), (5, vec![4])]);
+    // The rows after the fanout shift down by one without moving.
+    assert!(
+        view.old
+            .iter()
+            .all(|row| row.status.as_deref() != Some("moved"))
+    );
+    assert_eq!(view.old[4].partners, [6]);
+
+    // A dropped row has no partner.
+    let edits = fixture();
+    let view = commands::row_mapping(&edits, 0, 100);
+    assert_eq!(view.old[4].status.as_deref(), Some("dropped"));
+    assert!(view.old[4].partners.is_empty());
+    assert_eq!(view.new[4].status.as_deref(), Some("added"));
+}
+
+#[test]
+fn row_mapping_withholds_links_of_a_regenerated_table() {
+    let old = table! { "batch" => ["a", "a", "b", "b"], "reading" => [1, 2, 3, 4] };
+    let new = table! { "batch" => ["c", "c", "d", "d"], "reading" => [5, 6, 7, 8] };
+    let (session, summary) = caveats(old, new, DiffOptions::default());
+    assert!(summary.regenerated);
+
+    let view = commands::row_mapping(&session, 0, 50);
+
+    // Both axes keep every row; no row carries a status or a link.
+    assert!(view.links_withheld);
+    assert_eq!((view.old.len(), view.new.len()), (4, 4));
+    assert!(
+        view.old
+            .iter()
+            .chain(&view.new)
+            .all(|row| row.status.is_none() && row.partners.is_empty())
+    );
 }
 
 /// The session summary for a pair compared under the given options.
