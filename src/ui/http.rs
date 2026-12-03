@@ -134,6 +134,15 @@ impl Server {
                     )
                 })
             }),
+            ("GET", "/api/procrustes") => self.json(|| {
+                self.with(|session| {
+                    commands::procrustes_view(
+                        session,
+                        query.number("page").unwrap_or(0) as usize,
+                        query.number("page_size").unwrap_or(50) as usize,
+                    )
+                })
+            }),
             ("GET", "/api/edited-groups") => self.json(|| self.with(commands::edited_groups)),
             ("GET", "/api/column-groups") => {
                 self.json(|| self.with(commands::edited_column_groups))

@@ -153,6 +153,9 @@ pub struct SessionSummaryDto {
     pub added_rows: usize,
     pub dropped_rows: usize,
     pub moved_rows: usize,
+    /// The columns `col_order()` reports; with `moved_rows`, what makes the
+    /// Procrustes view apply.
+    pub moved_columns: usize,
     pub fanout_groups: usize,
     /// The key columns' new-side names, so the views label their frozen
     /// columns with them rather than a literal "key". A positional key
@@ -310,6 +313,52 @@ pub struct RowViewDto {
     pub rows: Option<PageDto<RowLineDto>>,
     /// Paged groups for `fanout`.
     pub groups: Option<PageDto<FanoutGroupDto>>,
+}
+
+/// One column of the Procrustes view, in the old file's order.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ProcrustesColumnDto {
+    /// The display name: the new-side name, or the old-side one for a
+    /// dropped column.
+    pub name: String,
+    /// The old-side name, when an identity's two names differ.
+    pub old_name: Option<String>,
+    /// `identity`, `added`, or `dropped`.
+    pub status: String,
+    /// One-based; present on the sides the column exists on.
+    pub old_pos: Option<u32>,
+    pub new_pos: Option<u32>,
+    /// Whether `col_order()` reports the column as moved.
+    pub moved: bool,
+    /// The identity basis word, when the two names differ.
+    pub basis: Option<String>,
+}
+
+/// One line of the Procrustes view, in the old file's order.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ProcrustesRowDto {
+    /// `matched`, `added`, `dropped`, `fanout` (the old row of a fanout), or
+    /// `fanout-new` (one of its new rows).
+    pub status: String,
+    /// One-based; present on the sides the line exists on.
+    pub old_pos: Option<u32>,
+    pub new_pos: Option<u32>,
+    /// Whether `row_order()` reports the row as moved.
+    pub moved: bool,
+    pub key: Vec<ValueDto>,
+    /// One per view column. A side the row or column does not exist on is
+    /// `None`, an absent cell not being a null one.
+    pub cells: Vec<ColumnCellDto>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ProcrustesViewDto {
+    pub columns: Vec<ProcrustesColumnDto>,
+    pub rows: PageDto<ProcrustesRowDto>,
+    /// Set when the diff is regenerated: the row matching is declared
+    /// untrustworthy, so the rows are withheld and only the column
+    /// alignment shows.
+    pub rows_withheld: bool,
 }
 
 #[cfg(test)]

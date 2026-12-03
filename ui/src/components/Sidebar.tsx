@@ -39,6 +39,12 @@ const ENTRIES: EntrySpec[] = [
     count: (s) => s.dropped_rows,
   },
   { view: "moved", label: "Rows moved", reason: "No rows moved", count: (s) => s.moved_rows },
+  {
+    view: "procrustes",
+    label: "Procrustes view",
+    reason: "No rows or columns reordered",
+    count: (s) => s.moved_rows + s.moved_columns,
+  },
   { view: "fanout", label: "Fanout", reason: "No fanout groups", count: (s) => s.fanout_groups },
   { view: "cells", label: "Cells edited", reason: "No cells edited", count: (s) => s.cells },
 ];

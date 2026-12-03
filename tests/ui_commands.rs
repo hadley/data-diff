@@ -440,8 +440,106 @@ fn repeated_commands_are_byte_identical() {
             .unwrap()
             + &serde_json::to_string(&commands::edited_groups(&session)).unwrap()
             + &serde_json::to_string(&commands::edited_column_groups(&session)).unwrap()
+            + &serde_json::to_string(&commands::procrustes_view(&session, 0, 10)).unwrap()
     };
     assert_eq!(run(), run());
+}
+
+#[test]
+fn procrustes_view_lays_both_files_out_in_old_order() {
+    // Rows: c moves to the top, d is dropped, x is added; one value edit.
+    // Columns: name is renamed full_name, city moves, email is added.
+    let old = table! {
+        "id" => ["a", "b", "c", "d"],
+        "name" => ["ann", "bob", "cy", "di"],
+        "score" => [1, 2, 3, 4],
+        "city" => ["oslo", "rome", "kyiv", "lima"],
+    };
+    let new = table! {
+        "id" => ["c", "a", "b", "x"],
+        "city" => ["kyiv", "oslo", "rome", "pune"],
+        "full_name" => ["cy", "ann", "bob", "xu"],
+        "score" => [3, 1, 20, 9],
+        "email" => ["c@", "a@", "b@", "x@"],
+    };
+    let session = session(old, new, "id");
+    let summary = commands::session_summary(&session);
+    assert_eq!((summary.moved_rows, summary.moved_columns), (1, 1));
+
+    let view = commands::procrustes_view(&session, 0, 50);
+    insta::assert_json_snapshot!(view);
+
+    // Old order, key frozen out of the values; the addition goes last.
+    let names: Vec<&str> = view.columns.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, ["full_name", "score", "city", "email"]);
+    assert_eq!(view.columns[0].old_name.as_deref(), Some("name"));
+    assert!(view.columns[2].moved);
+    let rows: Vec<(&str, Option<u32>, Option<u32>, bool)> = view
+        .rows
+        .items
+        .iter()
+        .map(|r| (r.status.as_str(), r.old_pos, r.new_pos, r.moved))
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            ("matched", Some(1), Some(2), false),
+            ("matched", Some(2), Some(3), false),
+            ("matched", Some(3), Some(1), true),
+            ("dropped", Some(4), None, false),
+            ("added", None, Some(4), false),
+        ]
+    );
+    // b's score is the one edit, and it sits at b's old coordinates.
+    let b = &view.rows.items[1];
+    assert!(b.cells[1].changed);
+    assert_eq!(b.cells[1].old.as_ref().unwrap().text, "2");
+    assert_eq!(b.cells[1].new.as_ref().unwrap().text, "20");
+    assert_eq!(
+        view.rows
+            .items
+            .iter()
+            .flat_map(|r| &r.cells)
+            .filter(|c| c.changed)
+            .count(),
+        1
+    );
+
+    // Paging is by line.
+    let second = commands::procrustes_view(&session, 1, 2);
+    assert_eq!(second.rows.total, 5);
+    assert_eq!(second.rows.items[0].old_pos, Some(3));
+}
+
+#[test]
+fn procrustes_view_shows_a_reorder_alone_as_no_change() {
+    let old = table! { "id" => [1, 2, 3], "v" => ["x", "y", "z"] };
+    let new = table! { "id" => [3, 1, 2], "v" => ["z", "x", "y"] };
+    let session = session(old, new, "id");
+
+    let view = commands::procrustes_view(&session, 0, 50);
+
+    assert_eq!(view.rows.total, 3);
+    assert!(view.rows.items.iter().all(|row| row.status == "matched"));
+    // Realigned, every cell's two sides agree.
+    for row in &view.rows.items {
+        assert_eq!(row.cells[0].old, row.cells[0].new);
+        assert!(!row.cells[0].changed);
+    }
+}
+
+#[test]
+fn procrustes_view_withholds_rows_of_a_regenerated_table() {
+    let old = table! { "batch" => ["a", "a", "b", "b"], "reading" => [1, 2, 3, 4] };
+    let new = table! { "batch" => ["c", "c", "d", "d"], "reading" => [5, 6, 7, 8] };
+    let (session, summary) = caveats(old, new, DiffOptions::default());
+    assert!(summary.regenerated);
+
+    let view = commands::procrustes_view(&session, 0, 50);
+
+    assert!(view.rows_withheld);
+    assert_eq!(view.rows.total, 0);
+    assert_eq!(view.columns.len(), 2);
 }
 
 /// The session summary for a pair compared under the given options.

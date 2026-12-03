@@ -176,6 +176,11 @@ fn every_route_serves_an_open_session() {
         assert_eq!(status, 200, "{kind} all_columns");
     }
 
+    // The Procrustes view.
+    let (status, view) = get(address, "/api/procrustes?page=0&page_size=2");
+    assert_eq!(status, 200);
+    assert!(view["rows"]["total"].as_u64().unwrap() > 0);
+
     // The sidebar's edited-group sub-entries and the group filter they
     // drive. This fixture's edits are covered by a column edit, so the
     // edited section is empty and group 0 does not exist — an empty page,

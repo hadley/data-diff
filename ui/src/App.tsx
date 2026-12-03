@@ -3,6 +3,7 @@ import { currentSession, onRequestError, openFiles } from "./api";
 import { Caveats } from "./components/Caveats";
 import { CellView } from "./components/CellView";
 import { ColumnView, type ColumnOptions } from "./components/ColumnView";
+import { ProcrustesView } from "./components/ProcrustesView";
 import { EditedView, FanoutView, RowsKindView } from "./components/RowView";
 import { SchemaPanel } from "./components/SchemaPanel";
 import { Sidebar, viewApplies } from "./components/Sidebar";
@@ -85,7 +86,9 @@ export function App() {
             explicit old and new columns, the cell view keeps both sides as the
             evidence layer, and added/dropped/moved rows and the fanout are
             one-sided already. */}
-        {(selection.view === "columns" || selection.view === "edited") && (
+        {(selection.view === "columns" ||
+          selection.view === "edited" ||
+          selection.view === "procrustes") && (
           <Toggle
             off="old"
             on="new"
@@ -163,6 +166,9 @@ export function App() {
             )}
             {(selection.view === "added" || selection.view === "dropped" || selection.view === "moved") && (
               <RowsKindView kind={selection.view} keyColumns={summary.key_columns} />
+            )}
+            {selection.view === "procrustes" && (
+              <ProcrustesView keyColumns={summary.key_columns} side={side} />
             )}
             {selection.view === "fanout" && <FanoutView keyColumns={summary.key_columns} />}
             {selection.view === "cells" && (

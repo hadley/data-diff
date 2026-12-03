@@ -1,12 +1,13 @@
 //! The session: one pair of input tables, their diff, and the options that
 //! produced it. The two maps every command derives from the diff — changed
-//! cells by position, matched rows by new position — are built once here
+//! cells by position, matched rows by new position — and the Procrustes
+//! alignment are built once here
 //! rather than per request.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use crate::{Diff, DiffError, DiffOptions, Lookup, diff_tables, read_parquet};
+use crate::{Alignment, Diff, DiffError, DiffOptions, Lookup, diff_tables, read_parquet};
 use arrow_array::RecordBatch;
 
 pub struct Session {
@@ -22,6 +23,8 @@ pub struct Session {
     pub cells: BTreeMap<(usize, usize), (usize, usize)>,
     /// Matched rows as `new_row -> old_row`, zero-based.
     pub matched: BTreeMap<usize, usize>,
+    /// Both files in the old file's order, for the Procrustes view.
+    pub alignment: Alignment,
 }
 
 impl Session {
@@ -75,6 +78,7 @@ impl Session {
                 (new - 1, old - 1)
             })
             .collect();
+        let alignment = diff.aligned();
         Session {
             old_path: old_path.to_path_buf(),
             new_path: new_path.to_path_buf(),
@@ -85,6 +89,7 @@ impl Session {
             diff,
             cells,
             matched,
+            alignment,
         }
     }
 

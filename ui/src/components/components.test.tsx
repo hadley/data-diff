@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 afterEach(cleanup);
 import type { Page, SessionSummary } from "../types";
 import { Caveats } from "./Caveats";
+import { ProcrustesView } from "./ProcrustesView";
 import { Sidebar, viewApplies } from "./Sidebar";
 import { Swatch } from "./Swatch";
 import { TextOutput } from "./TextOutput";
@@ -125,6 +126,7 @@ function summary(overrides: Partial<SessionSummary>): SessionSummary {
     added_rows: 0,
     dropped_rows: 0,
     moved_rows: 0,
+    moved_columns: 0,
     fanout_groups: 0,
     key_columns: ["id"],
     key_basis: "declared",
@@ -191,6 +193,7 @@ describe("Sidebar", () => {
       "Rows added",
       "Rows dropped",
       "Rows moved",
+      "Procrustes view",
       "Fanout",
       "Cells edited",
     ]);
@@ -237,7 +240,7 @@ describe("Sidebar", () => {
     fireEvent.click(schema);
     expect(selections).toEqual([{ view: "schema" }]);
     // Everything else is greyed.
-    expect(document.querySelectorAll(".entry.unavailable").length).toBe(7);
+    expect(document.querySelectorAll(".entry.unavailable").length).toBe(8);
   });
 
   it("reports selections", () => {
@@ -260,6 +263,20 @@ describe("Sidebar", () => {
     expect(viewApplies(s, "moved")).toBe(true);
     expect(viewApplies(s, "added")).toBe(false);
     expect(viewApplies(summary({}), "schema")).toBe(true);
+  });
+
+  it("offers the Procrustes view for any reordering, columns alone included", () => {
+    expect(viewApplies(summary({ moved_rows: 2 }), "procrustes")).toBe(true);
+    expect(viewApplies(summary({ moved_columns: 1 }), "procrustes")).toBe(true);
+    expect(viewApplies(summary({ cells: 5 }), "procrustes")).toBe(false);
+    render(
+      <Sidebar summary={summary({ moved_columns: 1 })} selection={{ view: "schema" }} onSelect={() => {}} />,
+    );
+    const entry = screen.getByText("Procrustes view").closest("button")!;
+    expect(entry.getAttribute("aria-disabled")).toBe(null);
+    expect(entry.textContent).toContain("1");
+    // The rows-moved list stays greyed: no row moved.
+    expect(screen.getByText("Rows moved").closest("button")!.getAttribute("aria-disabled")).toBe("true");
   });
 
   it("expands rows edited into one sub-entry per group", async () => {
@@ -321,6 +338,85 @@ describe("Sidebar", () => {
     // The parent entry still selects every edited column.
     fireEvent.click(screen.getByText("Columns edited"));
     expect(selections[1]).toEqual({ view: "columns", group: null });
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("ProcrustesView", () => {
+  const value = (text: string) => ({ kind: "string", text });
+  const data = (rowsWithheld: boolean) => ({
+    columns: [
+      { name: "full_name", old_name: "name", status: "identity", old_pos: 2, new_pos: 3, moved: false, basis: "exact" },
+      { name: "city", old_name: null, status: "identity", old_pos: 3, new_pos: 2, moved: true, basis: null },
+      { name: "email", old_name: null, status: "added", old_pos: null, new_pos: 4, moved: false, basis: null },
+    ],
+    rows: {
+      items: rowsWithheld
+        ? []
+        : [
+            {
+              status: "matched",
+              old_pos: 1,
+              new_pos: 2,
+              moved: true,
+              key: [value("a")],
+              cells: [
+                { old: value("ann"), new: value("ann"), changed: false },
+                { old: value("oslo"), new: value("rome"), changed: true },
+                { old: null, new: value("a@"), changed: false },
+              ],
+            },
+            {
+              status: "dropped",
+              old_pos: 2,
+              new_pos: null,
+              moved: false,
+              key: [value("b")],
+              cells: [
+                { old: value("bob"), new: null, changed: false },
+                { old: value("kyiv"), new: null, changed: false },
+                { old: null, new: null, changed: false },
+              ],
+            },
+          ],
+      total: rowsWithheld ? 0 : 2,
+      page: 0,
+      page_size: 50,
+    },
+    rows_withheld: rowsWithheld,
+  });
+
+  function stub(rowsWithheld: boolean) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(data(rowsWithheld)) })),
+    );
+  }
+
+  it("marks moves, renames, and added columns, showing the chosen side", async () => {
+    stub(false);
+    const { rerender } = render(<ProcrustesView keyColumns={["id"]} side="old" />);
+    expect(await screen.findByText("↕ 1 → 2")).toBeTruthy();
+    expect(screen.getByText("name → full_name")).toBeTruthy();
+    expect(screen.getByText(/↕ 3 → 2/)).toBeTruthy();
+    expect(screen.getByText("email").className).toContain("added");
+    // The old side: the old values, an absent added column shown as a dash.
+    // (The changed cell's tooltip holds both sides; its shown value leads.)
+    const changed = () => document.querySelector("td.changed")!.textContent!;
+    expect(changed().startsWith("oslo")).toBe(true);
+    // The new side realigned onto the same coordinates: only the change moves.
+    rerender(<ProcrustesView keyColumns={["id"]} side="new" />);
+    expect(changed().startsWith("rome")).toBe(true);
+    expect(screen.getAllByText("ann").length).toBeGreaterThan(0);
+    // A dropped row has no new side.
+    expect(screen.getAllByText("—").length).toBeGreaterThan(0);
+    vi.unstubAllGlobals();
+  });
+
+  it("explains withheld rows on a regenerated table", async () => {
+    stub(true);
+    render(<ProcrustesView keyColumns={["id"]} side="old" />);
+    expect(await screen.findByRole("note")).toBeTruthy();
     vi.unstubAllGlobals();
   });
 });

@@ -700,6 +700,27 @@ input::placeholder { color: var(--ink-faint); }
 .paged-table thead .marker { z-index: 5; }
 .paged-table tbody tr:hover .marker { background: var(--hover-row); }
 
+/* The Procrustes view: a moved row or column carries its two positions,
+   in the edit hue's ink so the mark reads without colour too (the arrow
+   and numbers say it). */
+.paged-table .moved-mark,
+.paged-table tr.moved .line-label {
+  color: var(--accent2);
+  font-variant-numeric: tabular-nums;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.procrustes-view {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+.procrustes-note {
+  margin: 0 0 8px;
+  color: var(--ink-soft);
+}
+
 /* The cell view's column column is the table's second axis; the rule sets
    it off from the old/new values it introduces. */
 .virtual-table .col-name { border-right: 1px solid var(--rule); }
