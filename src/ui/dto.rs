@@ -158,6 +158,19 @@ pub struct SessionSummaryDto {
     /// columns with them rather than a literal "key". A positional key
     /// labels its one column "row".
     pub key_columns: Vec<String>,
+    /// `declared`, `guessed`, or `fallback`.
+    pub key_basis: String,
+    /// Whether rows are matched by position, which the `row` label alone
+    /// cannot say, a column being free to carry that name.
+    pub key_positional: bool,
+    /// A guessed key's shared-value ratio, rounded as the key line rounds it.
+    pub key_overlap: Option<String>,
+    /// The text output's problem lines: rejected and retracted keys,
+    /// incomplete stages, and declined hints.
+    pub problems: Vec<String>,
+    /// Set when the text output would write `table_regenerate()` in place of
+    /// the row-level findings.
+    pub regenerated: bool,
     pub schema: Vec<SchemaRowDto>,
 }
 

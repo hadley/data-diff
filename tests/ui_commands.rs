@@ -440,3 +440,124 @@ fn repeated_commands_are_byte_identical() {
     };
     assert_eq!(run(), run());
 }
+
+/// The session summary for a pair compared under the given options.
+fn caveats(
+    old: arrow_array::RecordBatch,
+    new: arrow_array::RecordBatch,
+    options: DiffOptions,
+) -> (Session, data_diff::ui::dto::SessionSummaryDto) {
+    let diff = diff_tables(&old, &new, &options).unwrap();
+    let session = Session::new(
+        Path::new("old.parquet"),
+        Path::new("new.parquet"),
+        options.key,
+        options.hints,
+        old,
+        new,
+        diff,
+    );
+    let summary = commands::session_summary(&session);
+    (session, summary)
+}
+
+/// Every problem line the UI shows is the text output's own, in its order,
+/// above the separator.
+fn assert_problems_match_the_text(session: &Session, problems: &[String]) {
+    let mut text = Vec::new();
+    data_diff::write_human(&mut text, &session.diff).unwrap();
+    let text = String::from_utf8(text).unwrap();
+    let written: Vec<&str> = match text.split_once("\n----\n") {
+        Some((above, _)) => above.lines().collect(),
+        None => Vec::new(),
+    };
+    assert_eq!(problems, written);
+}
+
+#[test]
+fn a_declared_key_with_nothing_wrong_has_no_caveats() {
+    let summary = commands::session_summary(&fixture());
+
+    assert_eq!(summary.key_basis, "declared");
+    assert!(!summary.key_positional);
+    assert_eq!(summary.key_overlap, None);
+    assert!(summary.problems.is_empty());
+    assert!(!summary.regenerated);
+}
+
+#[test]
+fn a_guessed_key_reports_its_basis_and_overlap() {
+    let old = table! { "id" => [1, 2, 3], "v" => [7, 7, 7] };
+    let new = table! { "id" => [1, 2, 4], "v" => [7, 7, 7] };
+
+    let (_, summary) = caveats(old, new, DiffOptions::default());
+
+    assert_eq!(summary.key_basis, "guessed");
+    assert!(!summary.key_positional);
+    assert_eq!(summary.key_overlap.as_deref(), Some("0.67"));
+}
+
+#[test]
+fn a_regenerated_table_is_flagged_under_the_fallback_key() {
+    let old = table! { "batch" => ["a", "a", "b", "b"], "reading" => [1, 2, 3, 4] };
+    let new = table! { "batch" => ["c", "c", "d", "d"], "reading" => [5, 6, 7, 8] };
+
+    let (_, summary) = caveats(old, new, DiffOptions::default());
+
+    assert_eq!(summary.key_basis, "fallback");
+    assert!(summary.key_positional);
+    assert!(summary.regenerated);
+    // The evidence stays: the flag withholds nothing from the views.
+    assert_eq!(summary.cover_columns + summary.cover_rows, 2);
+}
+
+#[test]
+fn a_rejected_key_and_a_declined_hint_are_listed_as_the_text_words_them() {
+    let old = table! { "id" => [1, 2, 3], "v" => [1, 2, 3] };
+    let new = table! { "id" => [1, 2, 3], "v" => [1, 2, 4] };
+
+    let (session, summary) = caveats(
+        old,
+        new,
+        DiffOptions {
+            key: vec!["nope".to_owned()],
+            hints: vec!["col_edit(absent)".to_owned()],
+            ..DiffOptions::default()
+        },
+    );
+
+    assert_eq!(summary.problems.len(), 2, "{:?}", summary.problems);
+    assert!(summary.problems[0].starts_with("key_invalid("));
+    assert!(summary.problems[1].starts_with("hint_ignored("));
+    assert_problems_match_the_text(&session, &summary.problems);
+}
+
+#[test]
+fn a_retracted_key_is_listed() {
+    let old = table! { "a" => [1, 2, 3, 4], "b" => [10, 20, 30, 40], "x" => [5, 6, 7, 8] };
+    let new = table! { "a" => [4, 3, 2, 1], "b" => [10, 20, 30, 40], "x" => [5, 6, 7, 8] };
+
+    let (session, summary) = caveats(old, new, DiffOptions::default());
+
+    assert_eq!(
+        summary.problems,
+        ["key_retracted([a], reason: excessive_change)"]
+    );
+    assert_problems_match_the_text(&session, &summary.problems);
+}
+
+#[test]
+fn an_incomplete_stage_is_listed() {
+    let old = table! { "id" => [1, 2, 3], "v" => [1, 2, 3] };
+    let new = table! { "id" => [1, 2, 3], "v" => [1, 2, 4] };
+    let mut options = DiffOptions {
+        key: vec!["id".to_owned()],
+        ..DiffOptions::default()
+    };
+    options.budgets.summary_cells = 0;
+
+    let (session, summary) = caveats(old, new, options);
+
+    assert_eq!(summary.problems, ["incomplete_summary()"]);
+    assert_problems_match_the_text(&session, &summary.problems);
+}

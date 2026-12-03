@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { currentSession, onRequestError, openFiles } from "./api";
+import { Caveats } from "./components/Caveats";
 import { CellView } from "./components/CellView";
 import { ColumnView, type ColumnOptions } from "./components/ColumnView";
 import { EditedView, FanoutView, RowsKindView } from "./components/RowView";
@@ -69,6 +70,7 @@ export function App() {
         </span>
         <ThemeToggle />
       </header>
+      <Caveats summary={summary} />
       {/* The toolbar sits above the whole body, its controls left-aligned
           with the main panel's edge. It stays visible even when the active
           view has no controls, so the layout never shifts. */}
