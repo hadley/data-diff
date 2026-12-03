@@ -14,7 +14,7 @@ use crate::ui::dto::{
     self, CellRowDto, ColumnCellDto, ColumnGroupSummaryDto, ColumnGroupsDto, ColumnHeaderDto,
     ColumnRowDto, ColumnViewDto, EditedGroupSummaryDto, EditedGroupsDto, FanoutGroupDto, PageDto,
     ProcrustesColumnDto, ProcrustesRowDto, ProcrustesViewDto, RowLineDto, RowViewDto, SchemaRowDto,
-    SessionSummaryDto, ValueDto,
+    SessionSummaryDto, SideBySideDto, SideColumnDto, SideRowDto, ValueDto,
 };
 use crate::ui::session::Session;
 
@@ -1221,5 +1221,82 @@ pub fn procrustes_view(session: &Session, page: usize, page_size: usize) -> Proc
         columns,
         rows: dto::page(items, total, page, page_size),
         rows_withheld,
+    }
+}
+
+/// Each row's status on one side, indexed by zero-based position, read from
+/// the alignment: a matched row is `matched` or `moved`, a fanout's rows on
+/// both sides are `fanout`, and a row with no counterpart is `dropped` (old)
+/// or `added` (new).
+fn side_statuses(session: &Session, side: Side) -> Vec<Option<&'static str>> {
+    let rows = match side {
+        Side::Old => session.old.num_rows(),
+        Side::New => session.new.num_rows(),
+    };
+    let mut statuses = vec![None; rows];
+    let mut set = |position: usize, status| statuses[position - 1] = Some(status);
+    for row in &session.alignment.rows {
+        match (row, side) {
+            (AlignedRow::Matched { row, moved }, _) => {
+                let (old, new) = row.positions();
+                let status = if *moved { "moved" } else { "matched" };
+                set(if side == Side::Old { old } else { new }, status);
+            }
+            (AlignedRow::Dropped { old }, Side::Old) => set(*old, "dropped"),
+            (AlignedRow::Added { new }, Side::New) => set(*new, "added"),
+            (AlignedRow::Fanout { old, .. }, Side::Old) => set(*old, "fanout"),
+            (AlignedRow::Fanout { new, .. }, Side::New) => {
+                for &new in new {
+                    set(new, "fanout");
+                }
+            }
+            (AlignedRow::Dropped { .. } | AlignedRow::Added { .. }, _) => {}
+        }
+    }
+    statuses
+}
+
+/// One file exactly as written, for one pane of the side-by-side view: its
+/// own columns in its own order and a page of its rows in file order, the
+/// values untouched. Nothing the diff inferred reaches the values; the only
+/// interpretation is each row's status, which the pane shows beside the row
+/// number, and a regenerated diff withholds even that.
+pub fn side_by_side(session: &Session, side: Side, page: usize, page_size: usize) -> SideBySideDto {
+    let (schemas, rows) = match side {
+        Side::Old => (&session.diff.schemas.old, session.old.num_rows()),
+        Side::New => (&session.diff.schemas.new, session.new.num_rows()),
+    };
+    let statuses_withheld = session.diff.regeneration.is_some();
+    let statuses = if statuses_withheld {
+        vec![None; rows]
+    } else {
+        side_statuses(session, side)
+    };
+    let start = (page * page_size).min(rows);
+    let end = (page * page_size + page_size).min(rows);
+    let items = (start..end)
+        .map(|row| SideRowDto {
+            pos: row as u32 + 1,
+            status: statuses[row].map(str::to_owned),
+            values: (0..schemas.len())
+                .map(|column| value_at(session, side, row, column))
+                .collect(),
+        })
+        .collect();
+    SideBySideDto {
+        side: match side {
+            Side::Old => "old",
+            Side::New => "new",
+        }
+        .to_owned(),
+        columns: schemas
+            .iter()
+            .map(|column| SideColumnDto {
+                name: column.name.clone(),
+                source_type: column.source_type.clone(),
+            })
+            .collect(),
+        rows: dto::page(items, rows, page, page_size),
+        statuses_withheld,
     }
 }

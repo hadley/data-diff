@@ -2,7 +2,7 @@ use std::path::Path;
 
 use data_diff::ui::commands;
 use data_diff::ui::session::Session;
-use data_diff::{DiffOptions, diff_tables};
+use data_diff::{DiffOptions, Side, diff_tables};
 use test_support::table;
 
 /// A session over in-memory tables; the paths are display strings here,
@@ -441,6 +441,8 @@ fn repeated_commands_are_byte_identical() {
             + &serde_json::to_string(&commands::edited_groups(&session)).unwrap()
             + &serde_json::to_string(&commands::edited_column_groups(&session)).unwrap()
             + &serde_json::to_string(&commands::procrustes_view(&session, 0, 10)).unwrap()
+            + &serde_json::to_string(&commands::side_by_side(&session, Side::Old, 0, 10)).unwrap()
+            + &serde_json::to_string(&commands::side_by_side(&session, Side::New, 0, 10)).unwrap()
     };
     assert_eq!(run(), run());
 }
@@ -540,6 +542,201 @@ fn procrustes_view_withholds_rows_of_a_regenerated_table() {
     assert!(view.rows_withheld);
     assert_eq!(view.rows.total, 0);
     assert_eq!(view.columns.len(), 2);
+}
+
+/// A session over one of the demo pairs, read from its Parquet files.
+fn demo(name: &str) -> Session {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("demo");
+    Session::open(
+        &dir.join(format!("{name}-old.parquet")),
+        &dir.join(format!("{name}-new.parquet")),
+        vec!["id".to_owned()],
+        Vec::new(),
+    )
+    .unwrap()
+}
+
+/// One side-by-side pane, whole: its column names and each row's position,
+/// status, and values as text.
+type Pane = (Vec<String>, Vec<(u32, Option<String>, Vec<String>)>);
+
+fn pane(session: &Session, side: Side) -> Pane {
+    let view = commands::side_by_side(session, side, 0, 1000);
+    assert_eq!(view.rows.items.len(), view.rows.total);
+    (
+        view.columns.iter().map(|c| c.name.clone()).collect(),
+        view.rows
+            .items
+            .iter()
+            .map(|row| {
+                (
+                    row.pos,
+                    row.status.clone(),
+                    row.values.iter().map(|v| v.text.clone()).collect(),
+                )
+            })
+            .collect(),
+    )
+}
+
+fn texts(values: &[&str]) -> Vec<String> {
+    values.iter().map(|v| (*v).to_owned()).collect()
+}
+
+#[test]
+fn side_by_side_shows_each_file_in_its_own_row_order() {
+    // row_order(5 -> 1), one added row, two edited cells.
+    let session = demo("order-edit");
+
+    let old = commands::side_by_side(&session, Side::Old, 0, 50);
+    let new = commands::side_by_side(&session, Side::New, 0, 50);
+    insta::assert_json_snapshot!(new);
+
+    let types: Vec<(&str, &str)> = old
+        .columns
+        .iter()
+        .map(|c| (c.name.as_str(), c.source_type.as_str()))
+        .collect();
+    assert_eq!(
+        types,
+        [("id", "Int64"), ("product", "Utf8"), ("price", "Float64")]
+    );
+    assert!(!old.statuses_withheld);
+
+    let (_, rows) = pane(&session, Side::Old);
+    let status = |s: &str| Some(s.to_owned());
+    assert_eq!(
+        rows,
+        [
+            (1, status("matched"), texts(&["101", "apple", "10.00"])),
+            (2, status("matched"), texts(&["102", "bread", "20.00"])),
+            (3, status("matched"), texts(&["103", "coffee", "30.00"])),
+            (4, status("matched"), texts(&["104", "dates", "40.00"])),
+            (5, status("moved"), texts(&["105", "eggs", "50.00"])),
+        ]
+    );
+    // The new file as written: the moved row first, the edits as plain
+    // values, the addition last.
+    let (_, rows) = pane(&session, Side::New);
+    assert_eq!(
+        rows,
+        [
+            (1, status("moved"), texts(&["105", "eggs", "50.00"])),
+            (2, status("matched"), texts(&["101", "apple", "10.00"])),
+            (3, status("matched"), texts(&["102", "bread", "22.00"])),
+            (4, status("matched"), texts(&["103", "coffee", "30.00"])),
+            (
+                5,
+                status("matched"),
+                texts(&["104", "dried dates", "40.00"])
+            ),
+            (6, status("added"), texts(&["106", "flour", "60.00"])),
+        ]
+    );
+
+    // Paging is by row of the file.
+    let second = commands::side_by_side(&session, Side::New, 1, 4);
+    assert_eq!(second.rows.total, 6);
+    let positions: Vec<u32> = second.rows.items.iter().map(|row| row.pos).collect();
+    assert_eq!(positions, [5, 6]);
+    assert!(
+        commands::side_by_side(&session, Side::New, 9, 4)
+            .rows
+            .items
+            .is_empty()
+    );
+}
+
+#[test]
+fn side_by_side_keeps_each_files_own_columns_through_a_swap() {
+    // col_rename(price -> cost), col_rename(cost -> price), col_order.
+    let session = demo("swap");
+
+    let (old_columns, old_rows) = pane(&session, Side::Old);
+    let (new_columns, new_rows) = pane(&session, Side::New);
+
+    // Each file's own names in its own order: no rename or realignment.
+    assert_eq!(old_columns, ["id", "price", "cost"]);
+    assert_eq!(new_columns, ["id", "price", "cost"]);
+    assert_eq!(old_rows[0].2, ["1", "10", "1000"]);
+    assert_eq!(new_rows[0].2, ["1", "1000", "10"]);
+    assert!(
+        old_rows
+            .iter()
+            .chain(&new_rows)
+            .all(|row| row.1.as_deref() == Some("matched"))
+    );
+}
+
+#[test]
+fn side_by_side_marks_dropped_added_and_fanout_rows_on_their_own_side() {
+    // Row 6 is dropped and row 5 added; columns are renamed and replaced.
+    let edits = fixture();
+    let (columns, rows) = pane(&edits, Side::Old);
+    assert_eq!(columns, ["id", "price", "name", "qty"]);
+    let statuses: Vec<Option<&str>> = rows.iter().map(|row| row.1.as_deref()).collect();
+    assert_eq!(
+        statuses,
+        [
+            Some("matched"),
+            Some("matched"),
+            Some("matched"),
+            Some("matched"),
+            Some("dropped")
+        ]
+    );
+    let (columns, rows) = pane(&edits, Side::New);
+    assert_eq!(columns, ["id", "price", "label", "sku"]);
+    assert_eq!(rows[4].1.as_deref(), Some("added"));
+    assert_eq!(rows[4].2, ["5", "2", "w", "v"]);
+
+    // A fanout: old row 4 shares its key with new rows 4 and 5.
+    let old = table! {
+        "id" => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+        "qty" => [0, 0, 0, 10, 0, 0, 0, 0, 0, 0],
+    };
+    let new = table! {
+        "id" => [1, 2, 3, 4, 4, 5, 6, 7, 8, 9, 10],
+        "qty" => [0, 0, 0, 10, 4, 0, 0, 0, 0, 0, 0],
+    };
+    let session = session(old, new, "id");
+    let fanout = |side| -> Vec<u32> {
+        pane(&session, side)
+            .1
+            .iter()
+            .filter(|row| row.1.as_deref() == Some("fanout"))
+            .map(|row| row.0)
+            .collect()
+    };
+    assert_eq!(fanout(Side::Old), [4]);
+    assert_eq!(fanout(Side::New), [4, 5]);
+}
+
+#[test]
+fn side_by_side_still_shows_a_regenerated_tables_rows() {
+    let old = table! { "batch" => ["a", "a", "b", "b"], "reading" => [1, 2, 3, 4] };
+    let new = table! { "batch" => ["c", "c", "d", "d"], "reading" => [5, 6, 7, 8] };
+    let (session, summary) = caveats(old, new, DiffOptions::default());
+    assert!(summary.regenerated);
+
+    for (side, readings) in [
+        (Side::Old, ["1", "2", "3", "4"]),
+        (Side::New, ["5", "6", "7", "8"]),
+    ] {
+        let view = commands::side_by_side(&session, side, 0, 50);
+        // The row matching is untrustworthy, so no status shows, but the
+        // file does.
+        assert!(view.statuses_withheld);
+        assert_eq!(view.rows.total, 4);
+        assert!(view.rows.items.iter().all(|row| row.status.is_none()));
+        let shown: Vec<&str> = view
+            .rows
+            .items
+            .iter()
+            .map(|r| r.values[1].text.as_str())
+            .collect();
+        assert_eq!(shown, readings);
+    }
 }
 
 /// The session summary for a pair compared under the given options.

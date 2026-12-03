@@ -143,6 +143,21 @@ impl Server {
                     )
                 })
             }),
+            ("GET", "/api/side-by-side") => self.json(|| {
+                let side = match query.text("side", "") {
+                    "old" => crate::Side::Old,
+                    "new" => crate::Side::New,
+                    other => return Err(format!("side must be old or new, not {other:?}")),
+                };
+                self.with(|session| {
+                    commands::side_by_side(
+                        session,
+                        side,
+                        query.number("page").unwrap_or(0) as usize,
+                        query.number("page_size").unwrap_or(50) as usize,
+                    )
+                })
+            }),
             ("GET", "/api/edited-groups") => self.json(|| self.with(commands::edited_groups)),
             ("GET", "/api/column-groups") => {
                 self.json(|| self.with(commands::edited_column_groups))

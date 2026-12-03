@@ -181,6 +181,28 @@ fn every_route_serves_an_open_session() {
     assert_eq!(status, 200);
     assert!(view["rows"]["total"].as_u64().unwrap() > 0);
 
+    // The side-by-side view: each file as written, paged per side.
+    for (side, columns) in [
+        ("old", ["id", "price", "name", "qty"]),
+        ("new", ["id", "price", "label", "sku"]),
+    ] {
+        let (status, view) = get(
+            address,
+            &format!("/api/side-by-side?side={side}&page=1&page_size=2"),
+        );
+        assert_eq!(status, 200, "{side}");
+        assert_eq!(view["side"], side);
+        let names: Vec<&str> = view["columns"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|column| column["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, columns);
+        assert_eq!(view["rows"]["total"], 5);
+        assert_eq!(view["rows"]["items"][0]["pos"], 3);
+    }
+
     // The sidebar's edited-group sub-entries and the group filter they
     // drive. This fixture's edits are covered by a column edit, so the
     // edited section is empty and group 0 does not exist — an empty page,
@@ -292,6 +314,16 @@ fn malformed_requests_get_errors_not_crashes() {
     assert_eq!(status, 400);
     let (status, _) = post(address, "/api/open", r#"{"old": 1}"#);
     assert_eq!(status, 400);
+
+    // The side-by-side view needs a side, and only old or new will do.
+    for target in ["/api/side-by-side", "/api/side-by-side?side=both&page=0"] {
+        let (status, body) = get(address, target);
+        assert_eq!(status, 400, "{target}");
+        assert!(
+            body["error"].as_str().unwrap().contains("old or new"),
+            "{target}"
+        );
+    }
 
     // The server is still up after all of it.
     let (status, _) = get(address, "/api/session");

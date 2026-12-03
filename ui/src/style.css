@@ -721,6 +721,75 @@ input::placeholder { color: var(--ink-faint); }
   color: var(--ink-soft);
 }
 
+/* The side-by-side view: two files as written, old left and new right.
+   Each pane scrolls horizontally on its own; vertical scrolling is mirrored
+   between them in SideBySideView, which pads both tables to one height.
+   Both panes always reserve a horizontal scrollbar so their visible heights
+   match and row i stays level with row i. */
+.side-by-side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+.side-panes {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.side-pane {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.side-pane + .side-pane { border-left: 1px solid var(--rule); }
+.side-pane .table-scroll { overflow-x: scroll; }
+.side-pane-head {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--rule);
+}
+.side-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.paged-table .col-type {
+  margin-left: 4px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--ink-faint);
+}
+/* The row number pins at the left edge with the row's status beside it;
+   the values themselves are never marked. */
+.paged-table .row-number {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-faint);
+  border-right: 1px solid var(--rule);
+  background: var(--card);
+}
+.paged-table thead .row-number { z-index: 5; }
+.paged-table tbody tr:hover .row-number { background: var(--hover-row); }
+.row-status {
+  display: inline-block;
+  min-width: 22px;
+  margin-right: 6px;
+  text-align: left;
+  vertical-align: middle;
+}
+
 /* The cell view's column column is the table's second axis; the rule sets
    it off from the old/new values it introduces. */
 .virtual-table .col-name { border-right: 1px solid var(--rule); }

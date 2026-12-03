@@ -361,6 +361,40 @@ pub struct ProcrustesViewDto {
     pub rows_withheld: bool,
 }
 
+/// One column of a file as written, in that file's own order.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SideColumnDto {
+    pub name: String,
+    pub source_type: String,
+}
+
+/// One row of a file as written: its one-based position, its values in the
+/// file's column order, and — as an aid beside the row number, never on the
+/// values — the row's status on this side.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SideRowDto {
+    pub pos: u32,
+    /// `matched`, `moved`, `fanout`, and `dropped` (old side) or `added`
+    /// (new side), from `Diff::aligned()`; `None` when statuses are
+    /// withheld.
+    pub status: Option<String>,
+    pub values: Vec<ValueDto>,
+}
+
+/// One pane of the side-by-side view: one file exactly as written, paged
+/// by row.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SideBySideDto {
+    /// `old` or `new`.
+    pub side: String,
+    pub columns: Vec<SideColumnDto>,
+    pub rows: PageDto<SideRowDto>,
+    /// Set when the diff is regenerated: the row matching is declared
+    /// untrustworthy, so no row carries a status, but every row still
+    /// shows.
+    pub statuses_withheld: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::format_double;

@@ -150,6 +150,33 @@ export interface ProcrustesViewData {
   rows_withheld: boolean;
 }
 
+/** One column of a file as written, in that file's own order. */
+export interface SideColumn {
+  name: string;
+  source_type: string;
+}
+
+/** A row's status on its own side, from the diff's alignment. */
+export type SideRowStatus = "matched" | "moved" | "dropped" | "added" | "fanout";
+
+/** One row of a file as written. */
+export interface SideRow {
+  /** One-based position in the file. */
+  pos: number;
+  /** Null when the diff is regenerated and statuses are withheld. */
+  status: SideRowStatus | null;
+  values: ValueDto[];
+}
+
+/** One pane of the side-by-side view: one file exactly as written. */
+export interface SideBySideData {
+  side: Side;
+  columns: SideColumn[];
+  rows: Page<SideRow>;
+  /** True for a regenerated table: the rows show without statuses. */
+  statuses_withheld: boolean;
+}
+
 /** The sidebar's selection: which component the main panel shows. */
 export type Selection =
   | { view: "schema" }
@@ -159,5 +186,6 @@ export type Selection =
   | { view: "dropped" }
   | { view: "moved" }
   | { view: "procrustes" }
+  | { view: "side-by-side" }
   | { view: "fanout" }
   | { view: "cells" };

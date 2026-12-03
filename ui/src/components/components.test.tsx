@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 afterEach(cleanup);
@@ -6,6 +6,7 @@ import type { Page, SessionSummary } from "../types";
 import { Caveats } from "./Caveats";
 import { ProcrustesView } from "./ProcrustesView";
 import { Sidebar, viewApplies } from "./Sidebar";
+import { SideBySideView } from "./SideBySideView";
 import { Swatch } from "./Swatch";
 import { TextOutput } from "./TextOutput";
 import { Toggle } from "./Toggle";
@@ -194,6 +195,7 @@ describe("Sidebar", () => {
       "Rows dropped",
       "Rows moved",
       "Procrustes view",
+      "Side by side",
       "Fanout",
       "Cells edited",
     ]);
@@ -239,8 +241,24 @@ describe("Sidebar", () => {
     expect(schema.textContent).toBe("Schema0");
     fireEvent.click(schema);
     expect(selections).toEqual([{ view: "schema" }]);
-    // Everything else is greyed.
+    // Everything else is greyed but the side-by-side view of the inputs.
     expect(document.querySelectorAll(".entry.unavailable").length).toBe(8);
+  });
+
+  it("never greys out the side-by-side view, which shows no count", () => {
+    for (const overrides of [{}, { regenerated: true }, { key_positional: true }]) {
+      expect(viewApplies(summary(overrides), "side-by-side")).toBe(true);
+    }
+    const selections: unknown[] = [];
+    render(
+      <Sidebar summary={summary({})} selection={{ view: "schema" }} onSelect={(s) => selections.push(s)} />,
+    );
+    const entry = screen.getByText("Side by side").closest("button")!;
+    expect(entry.classList.contains("unavailable")).toBe(false);
+    expect(entry.getAttribute("aria-disabled")).toBe(null);
+    expect(entry.textContent).toBe("Side by side");
+    fireEvent.click(entry);
+    expect(selections).toEqual([{ view: "side-by-side" }]);
   });
 
   it("reports selections", () => {
@@ -417,6 +435,93 @@ describe("ProcrustesView", () => {
     stub(true);
     render(<ProcrustesView keyColumns={["id"]} side="old" />);
     expect(await screen.findByRole("note")).toBeTruthy();
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("SideBySideView", () => {
+  const value = (text: string) => ({ kind: "string", text });
+  const data = (side: string, withheld: boolean) =>
+    side === "old"
+      ? {
+          side,
+          columns: [
+            { name: "id", source_type: "Int64" },
+            { name: "price", source_type: "Int64" },
+            { name: "cost", source_type: "Int64" },
+          ],
+          rows: {
+            items: [
+              { pos: 1, status: withheld ? null : "moved", values: [value("1"), value("10"), value("1000")] },
+              { pos: 2, status: withheld ? null : "dropped", values: [value("2"), value("20"), value("2000")] },
+            ],
+            total: 2,
+            page: 0,
+            page_size: 50,
+          },
+          statuses_withheld: withheld,
+        }
+      : {
+          side,
+          columns: [
+            { name: "id", source_type: "Int64" },
+            { name: "cost", source_type: "Utf8" },
+          ],
+          rows: {
+            items: [
+              { pos: 1, status: withheld ? null : "added", values: [value("9"), value("ninety")] },
+              { pos: 2, status: withheld ? null : "matched", values: [value("1"), value("ten")] },
+              { pos: 3, status: withheld ? null : "moved", values: [value("2"), value("twenty")] },
+            ],
+            total: 3,
+            page: 0,
+            page_size: 50,
+          },
+          statuses_withheld: withheld,
+        };
+
+  function stub(withheld: boolean) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        const side = new URL(url, "http://localhost").searchParams.get("side")!;
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(data(side, withheld)) });
+      }),
+    );
+  }
+
+  it("shows each file under its own path with its own column headers", async () => {
+    stub(false);
+    render(<SideBySideView oldPath="a/old.parquet" newPath="b/new.parquet" />);
+    const oldPane = screen.getByRole("region", { name: "old file" });
+    const newPane = screen.getByRole("region", { name: "new file" });
+    expect(oldPane.textContent).toContain("a/old.parquet");
+    expect(newPane.textContent).toContain("b/new.parquet");
+    expect(await within(newPane).findByText("ninety")).toBeTruthy();
+    expect(await within(oldPane).findByText("1000")).toBeTruthy();
+    const heads = (pane: HTMLElement) =>
+      [...pane.querySelectorAll("thead th")].map((th) => th.firstChild?.textContent?.trim());
+    expect(heads(oldPane)).toEqual(["#", "id", "price", "cost"]);
+    expect(heads(newPane)).toEqual(["#", "id", "cost"]);
+    expect(within(newPane).getByText("Utf8")).toBeTruthy();
+    // Statuses sit by the row number; values are never marked.
+    const status = (pane: HTMLElement) =>
+      [...pane.querySelectorAll("tbody .row-status")].map((s) => s.getAttribute("data-status"));
+    expect(status(oldPane)).toEqual(["moved", "dropped"]);
+    expect(status(newPane)).toEqual(["added", "matched", "moved"]);
+    expect(oldPane.querySelector("tbody .swatch.deleted")).toBeTruthy();
+    expect(newPane.querySelector("tbody .swatch.added")).toBeTruthy();
+    expect(document.querySelector("td.changed, td.added, td.deleted")).toBe(null);
+    expect(screen.queryByRole("note")).toBe(null);
+    vi.unstubAllGlobals();
+  });
+
+  it("explains withheld statuses on a regenerated table, still showing the rows", async () => {
+    stub(true);
+    render(<SideBySideView oldPath="old.parquet" newPath="new.parquet" />);
+    expect(await screen.findByRole("note")).toBeTruthy();
+    expect(await screen.findByText("twenty")).toBeTruthy();
+    expect(document.querySelectorAll("tbody .row-status[data-status]").length).toBe(0);
     vi.unstubAllGlobals();
   });
 });

@@ -14,7 +14,11 @@ interface EntrySpec {
   label: string;
   /** Shown on hover and focus when the view does not apply. */
   reason: string;
-  count: (summary: SessionSummary) => number;
+  /**
+   * The entry's count. An entry without one shows the inputs rather than a
+   * kind of change, so it has nothing to count and always applies.
+   */
+  count?: (summary: SessionSummary) => number;
 }
 
 /**
@@ -45,6 +49,9 @@ const ENTRIES: EntrySpec[] = [
     reason: "No rows or columns reordered",
     count: (s) => s.moved_rows + s.moved_columns,
   },
+  // Both files exactly as written: it states nothing the diff inferred, so
+  // it applies to every diff, unchanged and regenerated ones included.
+  { view: "side-by-side", label: "Side by side", reason: "" },
   { view: "fanout", label: "Fanout", reason: "No fanout groups", count: (s) => s.fanout_groups },
   { view: "cells", label: "Cells edited", reason: "No cells edited", count: (s) => s.cells },
 ];
@@ -59,13 +66,14 @@ function schemaChanges(summary: SessionSummary): number {
 
 /**
  * Whether a view applies to this diff. The schema always does — it is the
- * reader's orientation and shows the key even when nothing changed; every
- * other view applies when it has something in it.
+ * reader's orientation and shows the key even when nothing changed — and so
+ * does the side-by-side view of the inputs, which has no count; every other
+ * view applies when it has something in it.
  */
 export function viewApplies(summary: SessionSummary, view: View): boolean {
   if (view === "schema") return true;
   const spec = ENTRIES.find((entry) => entry.view === view);
-  return spec !== undefined && spec.count(summary) > 0;
+  return spec !== undefined && (spec.count === undefined || spec.count(summary) > 0);
 }
 
 /** The selection a view opens with from its sidebar entry. */
@@ -109,7 +117,7 @@ export function Sidebar({ summary, selection, onSelect }: SidebarProps) {
             <Entry
               view={spec.view}
               label={spec.label}
-              count={spec.count(summary)}
+              count={spec.count?.(summary) ?? null}
               reason={applies ? null : spec.reason}
               active={
                 selection.view === spec.view &&
@@ -160,7 +168,7 @@ function Entry({
 }: {
   view: View;
   label: string;
-  count: number;
+  count: number | null;
   reason: string | null;
   active: boolean;
   onClick: () => void;
@@ -182,7 +190,7 @@ function Entry({
   return (
     <button class={`entry ${active ? "active" : ""}`} onClick={onClick}>
       <span class="entry-label">{label}</span>
-      <span class="count">{count}</span>
+      {count !== null && <span class="count">{count}</span>}
     </button>
   );
 }

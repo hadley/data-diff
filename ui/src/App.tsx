@@ -6,6 +6,7 @@ import { ColumnView, type ColumnOptions } from "./components/ColumnView";
 import { ProcrustesView } from "./components/ProcrustesView";
 import { EditedView, FanoutView, RowsKindView } from "./components/RowView";
 import { SchemaPanel } from "./components/SchemaPanel";
+import { SideBySideView } from "./components/SideBySideView";
 import { Sidebar, viewApplies } from "./components/Sidebar";
 import { Swatch } from "./components/Swatch";
 import { TextOutput } from "./components/TextOutput";
@@ -169,6 +170,9 @@ export function App() {
             )}
             {selection.view === "procrustes" && (
               <ProcrustesView keyColumns={summary.key_columns} side={side} />
+            )}
+            {selection.view === "side-by-side" && (
+              <SideBySideView oldPath={summary.old_path} newPath={summary.new_path} />
             )}
             {selection.view === "fanout" && <FanoutView keyColumns={summary.key_columns} />}
             {selection.view === "cells" && (
