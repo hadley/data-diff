@@ -70,6 +70,27 @@ fn main() {
         },
     );
 
+    // A reorder that is not alone: the last row moves to the top, a row is
+    // appended, and two cells are edited in place.
+    write(
+        &output,
+        "order-edit-old.parquet",
+        table! {
+            "id" => [101, 102, 103, 104, 105],
+            "product" => ["apple", "bread", "coffee", "dates", "eggs"],
+            "price" => [10.0, 20.0, 30.0, 40.0, 50.0],
+        },
+    );
+    write(
+        &output,
+        "order-edit-new.parquet",
+        table! {
+            "id" => [105, 101, 102, 103, 104, 106],
+            "product" => ["eggs", "apple", "bread", "coffee", "dried dates", "flour"],
+            "price" => [50.0, 10.0, 22.0, 30.0, 40.0, 60.0],
+        },
+    );
+
     write(
         &output,
         "types-old.parquet",

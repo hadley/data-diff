@@ -153,12 +153,32 @@ pub struct SessionSummaryDto {
     pub added_rows: usize,
     pub dropped_rows: usize,
     pub moved_rows: usize,
+    /// The columns `col_order()` reports; with `moved_rows`, what makes the
+    /// Procrustes view apply.
+    pub moved_columns: usize,
     pub fanout_groups: usize,
     /// The key columns' new-side names, so the views label their frozen
     /// columns with them rather than a literal "key". A positional key
     /// labels its one column "row".
     pub key_columns: Vec<String>,
+    /// `declared`, `guessed`, or `fallback`.
+    pub key_basis: String,
+    /// Whether rows are matched by position, which the `row` label alone
+    /// cannot say, a column being free to carry that name.
+    pub key_positional: bool,
+    /// A guessed key's shared-value ratio, rounded as the key line rounds it.
+    pub key_overlap: Option<String>,
+    /// The text output's problem lines: rejected and retracted keys,
+    /// incomplete stages, and declined hints.
+    pub problems: Vec<String>,
+    /// Set when the text output would write `table_regenerate()` in place of
+    /// the row-level findings.
+    pub regenerated: bool,
     pub schema: Vec<SchemaRowDto>,
+    /// The diff's text output, byte for byte what `write_human` writes for
+    /// the session's `Diff` — the CLI's output without the final newline
+    /// `main` adds after it.
+    pub text_output: String,
 }
 
 /// One page of a paginated list.
@@ -293,6 +313,124 @@ pub struct RowViewDto {
     pub rows: Option<PageDto<RowLineDto>>,
     /// Paged groups for `fanout`.
     pub groups: Option<PageDto<FanoutGroupDto>>,
+}
+
+/// One column of the Procrustes view, in the old file's order.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ProcrustesColumnDto {
+    /// The display name: the new-side name, or the old-side one for a
+    /// dropped column.
+    pub name: String,
+    /// The old-side name, when an identity's two names differ.
+    pub old_name: Option<String>,
+    /// `identity`, `added`, or `dropped`.
+    pub status: String,
+    /// One-based; present on the sides the column exists on.
+    pub old_pos: Option<u32>,
+    pub new_pos: Option<u32>,
+    /// Whether `col_order()` reports the column as moved.
+    pub moved: bool,
+    /// The identity basis word, when the two names differ.
+    pub basis: Option<String>,
+}
+
+/// One line of the Procrustes view, in the old file's order.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ProcrustesRowDto {
+    /// `matched`, `added`, `dropped`, `fanout` (the old row of a fanout), or
+    /// `fanout-new` (one of its new rows).
+    pub status: String,
+    /// One-based; present on the sides the line exists on.
+    pub old_pos: Option<u32>,
+    pub new_pos: Option<u32>,
+    /// Whether `row_order()` reports the row as moved.
+    pub moved: bool,
+    pub key: Vec<ValueDto>,
+    /// One per view column. A side the row or column does not exist on is
+    /// `None`, an absent cell not being a null one.
+    pub cells: Vec<ColumnCellDto>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ProcrustesViewDto {
+    pub columns: Vec<ProcrustesColumnDto>,
+    pub rows: PageDto<ProcrustesRowDto>,
+    /// Set when the diff is regenerated: the row matching is declared
+    /// untrustworthy, so the rows are withheld and only the column
+    /// alignment shows.
+    pub rows_withheld: bool,
+}
+
+/// One column of a file as written, in that file's own order.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SideColumnDto {
+    pub name: String,
+    pub source_type: String,
+}
+
+/// One row of a file as written: its one-based position, its values in the
+/// file's column order, and — as an aid beside the row number, never on the
+/// values — the row's status on this side.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SideRowDto {
+    pub pos: u32,
+    /// `matched`, `moved`, `fanout`, and `dropped` (old side) or `added`
+    /// (new side), from `Diff::aligned()`; `None` when statuses are
+    /// withheld.
+    pub status: Option<String>,
+    pub values: Vec<ValueDto>,
+}
+
+/// One pane of the side-by-side view: one file exactly as written, paged
+/// by row.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SideBySideDto {
+    /// `old` or `new`.
+    pub side: String,
+    pub columns: Vec<SideColumnDto>,
+    pub rows: PageDto<SideRowDto>,
+    /// Set when the diff is regenerated: the row matching is declared
+    /// untrustworthy, so no row carries a status, but every row still
+    /// shows.
+    pub statuses_withheld: bool,
+}
+
+/// One row on one axis of the row mapping: the row at a position of its own
+/// file, and where it went to (or came from) in the other.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct RowMappingRowDto {
+    /// One-based position in this row's own file.
+    pub pos: u32,
+    pub key: Vec<ValueDto>,
+    /// `matched`, `moved`, `fanout`, and `dropped` (old axis) or `added`
+    /// (new axis), from `Diff::aligned()`; `None` when links are withheld.
+    pub status: Option<String>,
+    /// The one-based positions of this row's counterparts in the other file:
+    /// one for a matched or moved row, several for a fanout's old row, none
+    /// for an added or dropped row or when links are withheld.
+    pub partners: Vec<u32>,
+}
+
+/// A window of the row mapping: for the zero-based positions `from..to`,
+/// the old rows and the new rows at those positions, each with its
+/// counterparts on the other side. Both axes share one vertical scale, so
+/// the window is the same span of each file.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct RowMappingDto {
+    /// The window, clamped to the taller file's row count.
+    pub from: usize,
+    pub to: usize,
+    /// Each file's whole row count.
+    pub old_rows: usize,
+    pub new_rows: usize,
+    /// The old file's rows in the window, in position order.
+    pub old: Vec<RowMappingRowDto>,
+    /// The new file's rows in the window, in position order.
+    pub new: Vec<RowMappingRowDto>,
+    /// Set when the diff is regenerated: the row matching is declared
+    /// untrustworthy, so no row carries a status or a link, but both axes
+    /// still show every row.
+    pub links_withheld: bool,
 }
 
 #[cfg(test)]

@@ -129,6 +129,11 @@ fn every_route_serves_an_open_session() {
     assert_eq!(summary["cover_columns"], 1);
     assert_eq!(summary["added_rows"], 1);
     assert_eq!(summary["dropped_rows"], 1);
+    assert_eq!(summary["key_basis"], "declared");
+    assert_eq!(summary["key_positional"], false);
+    assert_eq!(summary["key_overlap"], serde_json::Value::Null);
+    assert_eq!(summary["problems"], serde_json::json!([]));
+    assert_eq!(summary["regenerated"], false);
     assert!(summary["schema"].as_array().unwrap().len() >= 3);
 
     // The schema panel, both toggle states.
@@ -171,7 +176,49 @@ fn every_route_serves_an_open_session() {
         assert_eq!(status, 200, "{kind} all_columns");
     }
 
-    // The sidebar's edited-group sub-entries and the group filter they
+    // The Procrustes view.
+    let (status, view) = get(address, "/api/procrustes?page=0&page_size=2");
+    assert_eq!(status, 200);
+    assert!(view["rows"]["total"].as_u64().unwrap() > 0);
+
+    // The side-by-side view: each file as written, paged per side.
+    for (side, columns) in [
+        ("old", ["id", "price", "name", "qty"]),
+        ("new", ["id", "price", "label", "sku"]),
+    ] {
+        let (status, view) = get(
+            address,
+            &format!("/api/side-by-side?side={side}&page=1&page_size=2"),
+        );
+        assert_eq!(status, 200, "{side}");
+        assert_eq!(view["side"], side);
+        let names: Vec<&str> = view["columns"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|column| column["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, columns);
+        assert_eq!(view["rows"]["total"], 5);
+        assert_eq!(view["rows"]["items"][0]["pos"], 3);
+    }
+
+    // The row mapping: a window of positions on both axes, clamped to the
+    // taller file. The fixture drops old row 5 and adds new row 5.
+    let (status, view) = get(address, "/api/row-mapping?from=3&to=99");
+    assert_eq!(status, 200);
+    assert_eq!(
+        (view["from"].as_u64(), view["to"].as_u64()),
+        (Some(3), Some(5))
+    );
+    assert_eq!(
+        (view["old_rows"].as_u64(), view["new_rows"].as_u64()),
+        (Some(5), Some(5))
+    );
+    assert_eq!(view["old"][1]["status"], "dropped");
+    assert_eq!(view["new"][1]["status"], "added");
+    assert_eq!(view["old"][0]["partners"], serde_json::json!([4]));
+
     // drive. This fixture's edits are covered by a column edit, so the
     // edited section is empty and group 0 does not exist — an empty page,
     // not an error.
@@ -283,7 +330,42 @@ fn malformed_requests_get_errors_not_crashes() {
     let (status, _) = post(address, "/api/open", r#"{"old": 1}"#);
     assert_eq!(status, 400);
 
+    // The side-by-side view needs a side, and only old or new will do.
+    for target in ["/api/side-by-side", "/api/side-by-side?side=both&page=0"] {
+        let (status, body) = get(address, target);
+        assert_eq!(status, 400, "{target}");
+        assert!(
+            body["error"].as_str().unwrap().contains("old or new"),
+            "{target}"
+        );
+    }
+
+    // The row mapping needs a whole, well-ordered window.
+    for target in [
+        "/api/row-mapping",
+        "/api/row-mapping?from=0",
+        "/api/row-mapping?from=-1&to=5",
+        "/api/row-mapping?from=a&to=5",
+        "/api/row-mapping?from=5&to=2",
+    ] {
+        let (status, body) = get(address, target);
+        assert_eq!(status, 400, "{target}");
+        assert!(body["error"].as_str().unwrap().contains("from"), "{target}");
+    }
+
     // The server is still up after all of it.
     let (status, _) = get(address, "/api/session");
     assert_eq!(status, 200);
+}
+
+/// Two servers over the same input send the same bytes, caveats included.
+#[test]
+fn the_session_summary_is_byte_identical_across_runs() {
+    let first = start(Some(session()), PathBuf::from("/nonexistent"));
+    let second = start(Some(session()), PathBuf::from("/nonexistent"));
+
+    assert_eq!(
+        request(first, "GET", "/api/session", None),
+        request(second, "GET", "/api/session", None)
+    );
 }

@@ -7,12 +7,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{Diff, Side};
+use crate::human::{problem_lines, write_human};
+use crate::{AlignedColumn, AlignedRow, Diff, KeyBasis, Side};
 
 use crate::ui::dto::{
     self, CellRowDto, ColumnCellDto, ColumnGroupSummaryDto, ColumnGroupsDto, ColumnHeaderDto,
     ColumnRowDto, ColumnViewDto, EditedGroupSummaryDto, EditedGroupsDto, FanoutGroupDto, PageDto,
-    RowLineDto, RowViewDto, SchemaRowDto, SessionSummaryDto, ValueDto,
+    ProcrustesColumnDto, ProcrustesRowDto, ProcrustesViewDto, RowLineDto, RowMappingDto,
+    RowMappingRowDto, RowViewDto, SchemaRowDto, SessionSummaryDto, SideBySideDto, SideColumnDto,
+    SideRowDto, ValueDto,
 };
 use crate::ui::session::Session;
 
@@ -190,12 +193,35 @@ pub fn session_summary(session: &Session) -> SessionSummaryDto {
                     .collect()
             }
         },
+        key_basis: match diff.key.basis {
+            KeyBasis::Declared => "declared",
+            KeyBasis::Guessed => "guessed",
+            KeyBasis::Fallback => "fallback",
+        }
+        .to_owned(),
+        key_positional: diff.key.columns.is_empty(),
+        key_overlap: diff
+            .key
+            .overlap
+            .map(|overlap| format!("{:.2}", overlap.ratio())),
+        problems: problem_lines(diff),
+        regenerated: diff.regeneration.is_some(),
         added_rows: diff.rows.added.len(),
         dropped_rows: diff.rows.dropped.len(),
         moved_rows: diff.order.rows.len(),
+        moved_columns: diff.order.columns.len(),
         fanout_groups: diff.rows.fanout.len(),
         schema: schema_panel(session, true),
+        text_output: text_output(diff),
     }
+}
+
+/// The diff's text output, rendered by the CLI's own formatter so the two
+/// cannot drift apart.
+fn text_output(diff: &Diff) -> String {
+    let mut output = Vec::new();
+    write_human(&mut output, diff).expect("writing to a Vec cannot fail");
+    String::from_utf8(output).expect("the text output is UTF-8")
 }
 
 /// Compare two key values as values, for the cell view's key sort:
@@ -990,5 +1016,349 @@ pub fn row_view_section(
             }
         }
         _ => panic!("unknown row view section {kind:?}"),
+    }
+}
+
+/// Where one Procrustes-view column's values come from, zero-based.
+#[derive(Clone, Copy)]
+enum AlignedSource {
+    Pair(usize, usize),
+    Old(usize),
+    New(usize),
+}
+
+/// One line of the Procrustes view before its values are looked up: the
+/// alignment's rows with each fanout expanded into its old row and its new
+/// rows, so the view pages by line. Positions are zero-based.
+#[derive(Clone, Copy)]
+enum AlignedLine {
+    Matched { old: usize, new: usize, moved: bool },
+    Dropped { old: usize },
+    Added { new: usize },
+    FanoutOld { old: usize },
+    FanoutNew { old: usize, new: usize },
+}
+
+/// The Procrustes view: both files in the old file's order, every row and
+/// column paired by the identities the diff holds, so a cell's two values
+/// sit at its original coordinates. Key columns are frozen at the left edge
+/// rather than repeated among the values.
+pub fn procrustes_view(session: &Session, page: usize, page_size: usize) -> ProcrustesViewDto {
+    let diff = &session.diff;
+    let key: BTreeSet<(usize, usize)> = diff
+        .key
+        .columns
+        .iter()
+        .map(|column| column.positions())
+        .collect();
+    let bases: BTreeMap<(usize, usize), &str> = diff
+        .columns
+        .identities
+        .iter()
+        .map(|identity| (identity.column.positions(), identity.basis.name()))
+        .collect();
+
+    let mut sources = Vec::new();
+    let mut columns = Vec::new();
+    for column in &session.alignment.columns {
+        match *column {
+            AlignedColumn::Identified { ref column, moved } => {
+                let (old, new) = column.positions();
+                if key.contains(&(old, new)) {
+                    continue;
+                }
+                let old_name = &diff.schemas.old[old - 1].name;
+                let new_name = &diff.schemas.new[new - 1].name;
+                let renamed = old_name != new_name;
+                sources.push(AlignedSource::Pair(old - 1, new - 1));
+                columns.push(ProcrustesColumnDto {
+                    name: new_name.clone(),
+                    old_name: renamed.then(|| old_name.clone()),
+                    status: "identity".to_owned(),
+                    old_pos: Some(old as u32),
+                    new_pos: Some(new as u32),
+                    moved,
+                    basis: renamed.then(|| bases[&(old, new)].to_owned()),
+                });
+            }
+            AlignedColumn::Dropped { old } => {
+                sources.push(AlignedSource::Old(old - 1));
+                columns.push(ProcrustesColumnDto {
+                    name: diff.schemas.old[old - 1].name.clone(),
+                    old_name: None,
+                    status: "dropped".to_owned(),
+                    old_pos: Some(old as u32),
+                    new_pos: None,
+                    moved: false,
+                    basis: None,
+                });
+            }
+            AlignedColumn::Added { new } => {
+                sources.push(AlignedSource::New(new - 1));
+                columns.push(ProcrustesColumnDto {
+                    name: diff.schemas.new[new - 1].name.clone(),
+                    old_name: None,
+                    status: "added".to_owned(),
+                    old_pos: None,
+                    new_pos: Some(new as u32),
+                    moved: false,
+                    basis: None,
+                });
+            }
+        }
+    }
+
+    // A regenerated diff's row matching is the thing the tool has declared
+    // untrustworthy, so only the column alignment is shown.
+    let rows_withheld = diff.regeneration.is_some();
+    let lines: Vec<AlignedLine> = if rows_withheld {
+        Vec::new()
+    } else {
+        session
+            .alignment
+            .rows
+            .iter()
+            .flat_map(|row| -> Vec<AlignedLine> {
+                match row {
+                    AlignedRow::Matched { row, moved } => {
+                        let (old, new) = row.positions();
+                        vec![AlignedLine::Matched {
+                            old: old - 1,
+                            new: new - 1,
+                            moved: *moved,
+                        }]
+                    }
+                    AlignedRow::Dropped { old } => vec![AlignedLine::Dropped { old: old - 1 }],
+                    AlignedRow::Added { new } => vec![AlignedLine::Added { new: new - 1 }],
+                    AlignedRow::Fanout { old, new } => {
+                        std::iter::once(AlignedLine::FanoutOld { old: old - 1 })
+                            .chain(new.iter().map(|&new| AlignedLine::FanoutNew {
+                                old: old - 1,
+                                new: new - 1,
+                            }))
+                            .collect()
+                    }
+                }
+            })
+            .collect()
+    };
+
+    let total = lines.len();
+    let start = (page * page_size).min(total);
+    let end = (page * page_size + page_size).min(total);
+    let items = lines[start..end]
+        .iter()
+        .map(|&line| {
+            let (status, old_row, new_row, moved) = match line {
+                AlignedLine::Matched { old, new, moved } => {
+                    ("matched", Some(old), Some(new), moved)
+                }
+                AlignedLine::Dropped { old } => ("dropped", Some(old), None, false),
+                AlignedLine::Added { new } => ("added", None, Some(new), false),
+                AlignedLine::FanoutOld { old } => ("fanout", Some(old), None, false),
+                AlignedLine::FanoutNew { new, .. } => ("fanout-new", None, Some(new), false),
+            };
+            // A fanout's changed cells live in its event rather than in
+            // `Diff::cells`, as new-side coordinates.
+            let fanout_changed: BTreeSet<(usize, usize)> = match line {
+                AlignedLine::FanoutNew { old, .. } => diff
+                    .rows
+                    .fanout
+                    .iter()
+                    .find(|event| event.old == old + 1)
+                    .map(|event| {
+                        event
+                            .cells
+                            .iter()
+                            .map(|cell| {
+                                let (_, new) = cell.positions();
+                                (new[0] as usize - 1, new[1] as usize - 1)
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                _ => BTreeSet::new(),
+            };
+            let changed = |new_row: usize, new_col: usize| match line {
+                AlignedLine::Matched { .. } => session.cells.contains_key(&(new_row, new_col)),
+                AlignedLine::FanoutNew { .. } => fanout_changed.contains(&(new_row, new_col)),
+                _ => false,
+            };
+            let key = match new_row {
+                Some(row) => key_values(session, Side::New, row),
+                None => key_values(session, Side::Old, old_row.expect("a line has a side")),
+            };
+            ProcrustesRowDto {
+                status: status.to_owned(),
+                old_pos: old_row.map(|row| row as u32 + 1),
+                new_pos: new_row.map(|row| row as u32 + 1),
+                moved,
+                key,
+                cells: sources
+                    .iter()
+                    .map(|&source| match source {
+                        AlignedSource::Pair(old_col, new_col) => ColumnCellDto {
+                            old: old_row.map(|row| value_at(session, Side::Old, row, old_col)),
+                            new: new_row.map(|row| value_at(session, Side::New, row, new_col)),
+                            changed: new_row.is_some_and(|row| changed(row, new_col)),
+                        },
+                        AlignedSource::Old(old_col) => ColumnCellDto {
+                            old: old_row.map(|row| value_at(session, Side::Old, row, old_col)),
+                            new: None,
+                            changed: false,
+                        },
+                        AlignedSource::New(new_col) => ColumnCellDto {
+                            old: None,
+                            new: new_row.map(|row| value_at(session, Side::New, row, new_col)),
+                            changed: false,
+                        },
+                    })
+                    .collect(),
+            }
+        })
+        .collect();
+
+    ProcrustesViewDto {
+        columns,
+        rows: dto::page(items, total, page, page_size),
+        rows_withheld,
+    }
+}
+
+/// Each row's status on one side and its counterparts' one-based positions
+/// on the other, indexed by zero-based position, read from the alignment: a
+/// matched row is `matched` or `moved` (membership in `Diff::order.rows`)
+/// with its one partner, a fanout's old row is `fanout` with each of its new
+/// rows and each new row `fanout` with the old one, and a row with no
+/// counterpart is `dropped` (old) or `added` (new) with none.
+fn side_links(session: &Session, side: Side) -> Vec<Option<(&'static str, Vec<usize>)>> {
+    let rows = match side {
+        Side::Old => session.old.num_rows(),
+        Side::New => session.new.num_rows(),
+    };
+    let mut links = vec![None; rows];
+    let mut set =
+        |position: usize, status, partners| links[position - 1] = Some((status, partners));
+    for row in &session.alignment.rows {
+        match (row, side) {
+            (AlignedRow::Matched { row, moved }, _) => {
+                let (old, new) = row.positions();
+                let status = if *moved { "moved" } else { "matched" };
+                match side {
+                    Side::Old => set(old, status, vec![new]),
+                    Side::New => set(new, status, vec![old]),
+                }
+            }
+            (AlignedRow::Dropped { old }, Side::Old) => set(*old, "dropped", Vec::new()),
+            (AlignedRow::Added { new }, Side::New) => set(*new, "added", Vec::new()),
+            (AlignedRow::Fanout { old, new }, Side::Old) => set(*old, "fanout", new.clone()),
+            (AlignedRow::Fanout { old, new }, Side::New) => {
+                for &new in new {
+                    set(new, "fanout", vec![*old]);
+                }
+            }
+            (AlignedRow::Dropped { .. } | AlignedRow::Added { .. }, _) => {}
+        }
+    }
+    links
+}
+
+/// Each row's status on one side, indexed by zero-based position: the
+/// statuses of [`side_links`] without the partners.
+fn side_statuses(session: &Session, side: Side) -> Vec<Option<&'static str>> {
+    side_links(session, side)
+        .into_iter()
+        .map(|link| link.map(|(status, _)| status))
+        .collect()
+}
+
+/// One file exactly as written, for one pane of the side-by-side view: its
+/// own columns in its own order and a page of its rows in file order, the
+/// values untouched. Nothing the diff inferred reaches the values; the only
+/// interpretation is each row's status, which the pane shows beside the row
+/// number, and a regenerated diff withholds even that.
+pub fn side_by_side(session: &Session, side: Side, page: usize, page_size: usize) -> SideBySideDto {
+    let (schemas, rows) = match side {
+        Side::Old => (&session.diff.schemas.old, session.old.num_rows()),
+        Side::New => (&session.diff.schemas.new, session.new.num_rows()),
+    };
+    let statuses_withheld = session.diff.regeneration.is_some();
+    let statuses = if statuses_withheld {
+        vec![None; rows]
+    } else {
+        side_statuses(session, side)
+    };
+    let start = (page * page_size).min(rows);
+    let end = (page * page_size + page_size).min(rows);
+    let items = (start..end)
+        .map(|row| SideRowDto {
+            pos: row as u32 + 1,
+            status: statuses[row].map(str::to_owned),
+            values: (0..schemas.len())
+                .map(|column| value_at(session, side, row, column))
+                .collect(),
+        })
+        .collect();
+    SideBySideDto {
+        side: match side {
+            Side::Old => "old",
+            Side::New => "new",
+        }
+        .to_owned(),
+        columns: schemas
+            .iter()
+            .map(|column| SideColumnDto {
+                name: column.name.clone(),
+                source_type: column.source_type.clone(),
+            })
+            .collect(),
+        rows: dto::page(items, rows, page, page_size),
+        statuses_withheld,
+    }
+}
+
+/// A window of the row mapping: the old and new rows at the zero-based
+/// positions `from..to`, each with its key, its status and its counterparts'
+/// positions on the other side. The two axes share one vertical scale, so the
+/// window is clamped to the taller file and each side lists only the rows it
+/// has there. Everything comes from the alignment, so `moved` is exactly
+/// membership in `Diff::order.rows` — a row that only shifted around the
+/// moves, additions and drops is `matched`, whatever its two positions. A
+/// regenerated diff withholds statuses and links but keeps both axes.
+pub fn row_mapping(session: &Session, from: usize, to: usize) -> RowMappingDto {
+    let old_rows = session.old.num_rows();
+    let new_rows = session.new.num_rows();
+    let to = to.min(old_rows.max(new_rows));
+    let from = from.min(to);
+    let links_withheld = session.diff.regeneration.is_some();
+    let axis = |side: Side, rows: usize| -> Vec<RowMappingRowDto> {
+        let links = if links_withheld {
+            vec![None; rows]
+        } else {
+            side_links(session, side)
+        };
+        (from..to.min(rows))
+            .map(|row| {
+                let (status, partners) = match &links[row] {
+                    Some((status, partners)) => (Some((*status).to_owned()), partners.clone()),
+                    None => (None, Vec::new()),
+                };
+                RowMappingRowDto {
+                    pos: row as u32 + 1,
+                    key: key_values(session, side, row),
+                    status,
+                    partners: partners.iter().map(|&p| p as u32).collect(),
+                }
+            })
+            .collect()
+    };
+    RowMappingDto {
+        from,
+        to,
+        old_rows,
+        new_rows,
+        old: axis(Side::Old, old_rows),
+        new: axis(Side::New, new_rows),
+        links_withheld,
     }
 }

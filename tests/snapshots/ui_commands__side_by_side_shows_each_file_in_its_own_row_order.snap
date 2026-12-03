@@ -1,0 +1,137 @@
+---
+source: tests/ui_commands.rs
+expression: new
+---
+{
+  "side": "new",
+  "columns": [
+    {
+      "name": "id",
+      "source_type": "Int64"
+    },
+    {
+      "name": "product",
+      "source_type": "Utf8"
+    },
+    {
+      "name": "price",
+      "source_type": "Float64"
+    }
+  ],
+  "rows": {
+    "items": [
+      {
+        "pos": 1,
+        "status": "moved",
+        "values": [
+          {
+            "kind": "int64",
+            "text": "105"
+          },
+          {
+            "kind": "string",
+            "text": "eggs"
+          },
+          {
+            "kind": "double",
+            "text": "50.00"
+          }
+        ]
+      },
+      {
+        "pos": 2,
+        "status": "matched",
+        "values": [
+          {
+            "kind": "int64",
+            "text": "101"
+          },
+          {
+            "kind": "string",
+            "text": "apple"
+          },
+          {
+            "kind": "double",
+            "text": "10.00"
+          }
+        ]
+      },
+      {
+        "pos": 3,
+        "status": "matched",
+        "values": [
+          {
+            "kind": "int64",
+            "text": "102"
+          },
+          {
+            "kind": "string",
+            "text": "bread"
+          },
+          {
+            "kind": "double",
+            "text": "22.00"
+          }
+        ]
+      },
+      {
+        "pos": 4,
+        "status": "matched",
+        "values": [
+          {
+            "kind": "int64",
+            "text": "103"
+          },
+          {
+            "kind": "string",
+            "text": "coffee"
+          },
+          {
+            "kind": "double",
+            "text": "30.00"
+          }
+        ]
+      },
+      {
+        "pos": 5,
+        "status": "matched",
+        "values": [
+          {
+            "kind": "int64",
+            "text": "104"
+          },
+          {
+            "kind": "string",
+            "text": "dried dates"
+          },
+          {
+            "kind": "double",
+            "text": "40.00"
+          }
+        ]
+      },
+      {
+        "pos": 6,
+        "status": "added",
+        "values": [
+          {
+            "kind": "int64",
+            "text": "106"
+          },
+          {
+            "kind": "string",
+            "text": "flour"
+          },
+          {
+            "kind": "double",
+            "text": "60.00"
+          }
+        ]
+      }
+    ],
+    "total": 6,
+    "page": 0,
+    "page_size": 50
+  },
+  "statuses_withheld": false
+}

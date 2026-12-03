@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { ComponentChildren } from "preact";
+import type { ComponentChildren, RefObject } from "preact";
 import type { Page } from "../types";
 
 /**
@@ -92,6 +92,15 @@ interface VirtualTableProps {
   head: ComponentChildren;
   /** The table has a pinned marker column before the key columns. */
   marker?: boolean;
+  /**
+   * Pad the table's height to this many rows, so two tables scrolled
+   * together share one scroll height even when one has fewer rows.
+   */
+  padTo?: number;
+  /** The scroll container, for a parent that scrolls tables together. */
+  scrollRef?: RefObject<HTMLDivElement>;
+  /** Called after the table has handled its own scroll event. */
+  onScroll?: () => void;
 }
 
 /**
@@ -108,8 +117,12 @@ export function VirtualTable({
   renderRow,
   head,
   marker = false,
+  padTo = 0,
+  scrollRef,
+  onScroll,
 }: VirtualTableProps) {
-  const scroll = useRef<HTMLDivElement>(null);
+  const ownScroll = useRef<HTMLDivElement>(null);
+  const scroll = scrollRef ?? ownScroll;
   const [range, setRange] = useState({ start: 0, end: OVERSCAN });
 
   const update = () => {
@@ -136,8 +149,18 @@ export function VirtualTable({
     }
   }
 
+  // The rows the table is tall enough for: its own, or the padding.
+  const height = total === null ? null : Math.max(total, padTo);
+
   return (
-    <div class="table-scroll" ref={scroll} onScroll={update}>
+    <div
+      class="table-scroll"
+      ref={scroll}
+      onScroll={() => {
+        update();
+        onScroll?.();
+      }}
+    >
       <table class={`paged-table virtual-table ${marker ? "with-marker" : ""}`}>
         <thead>{head}</thead>
         <tbody>
@@ -147,9 +170,9 @@ export function VirtualTable({
             </tr>
           )}
           {rows}
-          {total !== null && range.end < total && (
+          {height !== null && range.end < height && (
             <tr class="spacer">
-              <td colSpan={colSpan} style={{ height: (total - range.end) * ROW_HEIGHT }} />
+              <td colSpan={colSpan} style={{ height: (height - range.end) * ROW_HEIGHT }} />
             </tr>
           )}
         </tbody>

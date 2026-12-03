@@ -1,6 +1,7 @@
 //! Semantic diffs for tabular data.
 
 mod agreement;
+mod align;
 mod cells;
 mod compare;
 mod hint;
@@ -22,6 +23,7 @@ mod value;
 
 use arrow_array::RecordBatch;
 
+pub use align::{AlignedColumn, AlignedRow, Alignment};
 pub use human::{write_human, write_human_one_sided};
 pub use input::{MISSING_FILE, read_parquet, validate_tables};
 pub use key::POSITIONAL_COMPONENT;

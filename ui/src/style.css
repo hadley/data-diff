@@ -103,6 +103,91 @@ main.app {
 
 h1, h2, h3 { margin: 0; }
 
+/* ---- caveats ------------------------------------------------------------ */
+
+.caveats {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--rule);
+  color: var(--ink-soft);
+  font-size: 13px;
+  /* Many declined hints must not push the findings off the screen. */
+  max-height: 25vh;
+  overflow-y: auto;
+}
+
+.caveats p {
+  margin: 0;
+}
+
+.caveats .warn {
+  color: var(--ink);
+  border-left: 3px solid var(--edit-hue);
+  padding-left: 8px;
+}
+
+.caveats .problems {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink);
+}
+
+/* ---- text output ------------------------------------------------------- */
+
+.text-output {
+  flex: none;
+  padding: 6px 16px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+
+.text-output summary {
+  cursor: pointer;
+  width: fit-content;
+}
+.text-output summary:hover { color: var(--accent1); }
+.text-output summary:focus-visible {
+  outline: none;
+  border-radius: 4px;
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
+.text-output-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* Verbatim: lines scroll sideways rather than wrap, and a long output
+   scrolls within the panel rather than pushing the findings off screen. */
+.text-output pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 8px 10px;
+  max-height: 30vh;
+  overflow: auto;
+  white-space: pre;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+
+.text-output .copy { flex: none; }
+
 /* ---- page head ---------------------------------------------------------- */
 
 .app-header {
@@ -285,6 +370,34 @@ h1, h2, h3 { margin: 0; }
   font-size: 11px;
   color: var(--ink-soft);
 }
+/* A view that doesn't apply to this diff: still listed in its fixed place,
+   greyed and inert, its count reading 0. It stays focusable so its reason —
+   a tooltip below it, in the cell tooltip's inverted bubble — shows on
+   keyboard focus as well as hover. */
+.sidebar .entry.unavailable {
+  color: var(--ink-faint);
+  cursor: not-allowed;
+}
+.sidebar .entry.unavailable:hover { background: none; }
+.sidebar .entry-host { position: relative; }
+.sidebar .entry-reason {
+  display: none;
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 9px;
+  z-index: 7;
+  padding: 3px 8px;
+  background: var(--ink);
+  color: var(--paper);
+  border-radius: 4px;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+}
+.sidebar .entry-host:hover .entry-reason,
+.sidebar .entry-host:focus-within .entry-reason { display: block; }
 .sidebar .entry-label {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -586,6 +699,201 @@ input::placeholder { color: var(--ink-faint); }
 }
 .paged-table thead .marker { z-index: 5; }
 .paged-table tbody tr:hover .marker { background: var(--hover-row); }
+
+/* The Procrustes view: a moved row or column carries its two positions,
+   in the edit hue's ink so the mark reads without colour too (the arrow
+   and numbers say it). */
+.paged-table .moved-mark,
+.paged-table tr.moved .line-label {
+  color: var(--accent2);
+  font-variant-numeric: tabular-nums;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.procrustes-view {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+.procrustes-note {
+  margin: 0 0 8px;
+  color: var(--ink-soft);
+}
+
+/* The row mapping: the old axis, the band of lines, the new axis, on one
+   vertical scale. Rows run at the windowed tables' fixed height (ROW_HEIGHT
+   in VirtualTable), and the band's width is BAND_WIDTH in RowMappingView:
+   the line math counts on both. Only the window of rows renders, positioned
+   absolutely inside a grid as tall as the taller file. */
+.row-mapping {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+.mapping-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px minmax(0, 1fr);
+}
+.mapping-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: 27px;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  border-bottom: 1px solid var(--rule);
+  background: var(--card);
+}
+.mapping-axis-head,
+.mapping-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+.mapping-axis-head.old,
+.mapping-axis.old .mapping-row { justify-content: flex-end; }
+.mapping-axis,
+.mapping-band { position: relative; }
+.mapping-window {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+.mapping-row {
+  height: 29px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+.mapping-row .mapping-key,
+.mapping-axis-head .mapping-key {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.mapping-row .mapping-pos {
+  min-width: 3ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-faint);
+}
+.mapping-axis.new .mapping-pos { text-align: left; }
+.mapping-row.hovered { background: var(--hover-row); }
+.mapping-row[data-status="moved"] .mapping-pos { color: var(--accent2); font-weight: 650; }
+.mapping-row[data-status="added"] .mapping-pos { color: var(--added); }
+.mapping-row[data-status="dropped"] .mapping-pos { color: var(--dropped); }
+
+/* The band: the SVG spans the rendered window and clips each line at its
+   edge, so a line to an off-window partner leaves at its true angle. */
+.mapping-lines {
+  position: absolute;
+  left: 0;
+  display: block;
+  overflow: hidden;
+}
+.mapping-link line { stroke-linecap: round; fill: none; }
+.mapping-link .hit {
+  stroke: transparent;
+  stroke-width: 9;
+  pointer-events: stroke;
+}
+.mapping-link .stroke { pointer-events: none; }
+/* Rows that only shifted are muted; the moves wear the accent the moved
+   marks elsewhere wear; additions and drops their change-kind hue. */
+.mapping-link.matched .stroke {
+  stroke: var(--ink-faint);
+  stroke-opacity: 0.5;
+  stroke-width: 1.25;
+}
+.mapping-link.fanout .stroke {
+  stroke: var(--ink-soft);
+  stroke-width: 1.25;
+  stroke-dasharray: 4 3;
+}
+.mapping-link.moved .stroke { stroke: var(--accent2); stroke-width: 2; }
+.mapping-link.added .stroke { stroke: var(--added); stroke-width: 3; }
+.mapping-link.dropped .stroke { stroke: var(--dropped); stroke-width: 3; }
+.mapping-link.hovered .stroke {
+  stroke-opacity: 1;
+  stroke-width: 3.5;
+}
+.mapping-link.matched.hovered .stroke { stroke: var(--ink-soft); }
+
+/* The side-by-side view: two files as written, old left and new right.
+   Each pane scrolls horizontally on its own; vertical scrolling is mirrored
+   between them in SideBySideView, which pads both tables to one height.
+   Both panes always reserve a horizontal scrollbar so their visible heights
+   match and row i stays level with row i. */
+.side-by-side {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+.side-panes {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.side-pane {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.side-pane + .side-pane { border-left: 1px solid var(--rule); }
+.side-pane .table-scroll { overflow-x: scroll; }
+.side-pane-head {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--rule);
+}
+.side-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+.paged-table .col-type {
+  margin-left: 4px;
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--ink-faint);
+}
+/* The row number pins at the left edge with the row's status beside it;
+   the values themselves are never marked. */
+.paged-table .row-number {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-faint);
+  border-right: 1px solid var(--rule);
+  background: var(--card);
+}
+.paged-table thead .row-number { z-index: 5; }
+.paged-table tbody tr:hover .row-number { background: var(--hover-row); }
+.row-status {
+  display: inline-block;
+  min-width: 22px;
+  margin-right: 6px;
+  text-align: left;
+  vertical-align: middle;
+}
 
 /* The cell view's column column is the table's second axis; the rule sets
    it off from the old/new values it introduces. */

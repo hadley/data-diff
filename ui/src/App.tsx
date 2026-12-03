@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { currentSession, onRequestError, openFiles } from "./api";
+import { Caveats } from "./components/Caveats";
 import { CellView } from "./components/CellView";
 import { ColumnView, type ColumnOptions } from "./components/ColumnView";
+import { ProcrustesView } from "./components/ProcrustesView";
+import { RowMappingView } from "./components/RowMappingView";
 import { EditedView, FanoutView, RowsKindView } from "./components/RowView";
 import { SchemaPanel } from "./components/SchemaPanel";
-import { Sidebar } from "./components/Sidebar";
+import { SideBySideView } from "./components/SideBySideView";
+import { Sidebar, viewApplies } from "./components/Sidebar";
 import { Swatch } from "./components/Swatch";
+import { TextOutput } from "./components/TextOutput";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { Toast, Toasts } from "./components/Toasts";
 import { Toggle } from "./components/Toggle";
@@ -14,7 +19,7 @@ import type { Selection, SessionSummary, Side } from "./types";
 export function App() {
   const [summary, setSummary] = useState<SessionSummary | null>(null);
   // The schema view is always the opening view.
-  const [selection, setSelection] = useState<Selection>({ view: "schema" });
+  const [chosen, setSelection] = useState<Selection>({ view: "schema" });
   const [toasts, setToasts] = useState<Toast[]>([]);
   const nextToast = useRef(1);
 
@@ -30,6 +35,9 @@ export function App() {
   const [cellByColumn, setCellByColumn] = useState(false);
   // The cell view is the evidence layer, so added/dropped rows are opt-in.
   const [cellAddedDropped, setCellAddedDropped] = useState(false);
+  // The row mapping shows every line by default; the control keeps only
+  // the moves, additions, drops and fanouts.
+  const [mappingOnlyMoved, setMappingOnlyMoved] = useState(false);
   // The old/new side the two-sided views show, shared so it survives view
   // switches.
   const [side, setSide] = useState<Side>("old");
@@ -52,6 +60,10 @@ export function App() {
     return <OpenForm onOpen={setSummary} />;
   }
 
+  // A view that doesn't apply to this diff can't be selected; if the chosen
+  // one stops applying (a new session, say), fall back to the schema.
+  const selection: Selection = viewApplies(summary, chosen.view) ? chosen : { view: "schema" };
+
   return (
     <main class="app">
       <header class="app-header">
@@ -69,6 +81,8 @@ export function App() {
         </span>
         <ThemeToggle />
       </header>
+      <TextOutput text={summary.text_output} />
+      <Caveats summary={summary} />
       {/* The toolbar sits above the whole body, its controls left-aligned
           with the main panel's edge. It stays visible even when the active
           view has no controls, so the layout never shifts. */}
@@ -77,7 +91,9 @@ export function App() {
             explicit old and new columns, the cell view keeps both sides as the
             evidence layer, and added/dropped/moved rows and the fanout are
             one-sided already. */}
-        {(selection.view === "columns" || selection.view === "edited") && (
+        {(selection.view === "columns" ||
+          selection.view === "edited" ||
+          selection.view === "procrustes") && (
           <Toggle
             off="old"
             on="new"
@@ -118,6 +134,14 @@ export function App() {
             onChange={setEditedAllColumns}
           />
         )}
+        {selection.view === "row-mapping" && (
+          <Toggle
+            off="all rows"
+            on="only moved"
+            checked={mappingOnlyMoved}
+            onChange={setMappingOnlyMoved}
+          />
+        )}
         {selection.view === "cells" && (
           <>
             <Toggle off="by key" on="by column" checked={cellByColumn} onChange={setCellByColumn} />
@@ -155,6 +179,15 @@ export function App() {
             )}
             {(selection.view === "added" || selection.view === "dropped" || selection.view === "moved") && (
               <RowsKindView kind={selection.view} keyColumns={summary.key_columns} />
+            )}
+            {selection.view === "procrustes" && (
+              <ProcrustesView keyColumns={summary.key_columns} side={side} />
+            )}
+            {selection.view === "row-mapping" && (
+              <RowMappingView keyColumns={summary.key_columns} onlyMoved={mappingOnlyMoved} />
+            )}
+            {selection.view === "side-by-side" && (
+              <SideBySideView oldPath={summary.old_path} newPath={summary.new_path} />
             )}
             {selection.view === "fanout" && <FanoutView keyColumns={summary.key_columns} />}
             {selection.view === "cells" && (

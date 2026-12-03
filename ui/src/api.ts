@@ -4,10 +4,13 @@ import type {
   ColumnGroupSummary,
   EditedGroupSummary,
   Page,
+  ProcrustesViewData,
+  RowMappingData,
   RowViewData,
   SchemaRow,
   SessionSummary,
   Side,
+  SideBySideData,
 } from "./types";
 
 // Request failures surface as toasts; the App registers the reporter.
@@ -114,4 +117,19 @@ export function rowViewSection(
   return request(
     `/api/row-view${query({ kind, all_columns: allColumns, group, side, page, page_size: pageSize })}`,
   );
+}
+
+/** Both files in the old file's order, paged by line. */
+export function procrustesView(page: number, pageSize: number): Promise<ProcrustesViewData> {
+  return request(`/api/procrustes${query({ page, page_size: pageSize })}`);
+}
+
+/** One file exactly as written, in its own row and column order, paged by row. */
+export function sideBySide(side: Side, page: number, pageSize: number): Promise<SideBySideData> {
+  return request(`/api/side-by-side${query({ side, page, page_size: pageSize })}`);
+}
+
+/** The old and new rows at zero-based positions [from, to), with their links. */
+export function rowMapping(from: number, to: number): Promise<RowMappingData> {
+  return request(`/api/row-mapping${query({ from, to })}`);
 }
